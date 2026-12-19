@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Spoil Check Minimal Integration Example</name>
+  <author>GeMiniMods</author>
+  <packageId>spoilcheck.example.minimal</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>Minimal compilable example showing optional Spoil Check integration without any reference to SpoilCheck.dll.</description>
+</ModMetaData>

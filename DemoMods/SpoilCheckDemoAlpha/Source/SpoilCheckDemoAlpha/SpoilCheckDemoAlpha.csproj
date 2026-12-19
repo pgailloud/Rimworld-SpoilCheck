@@ -37,4 +37,5 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+  <Import Project="..\..\..\..\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
 </Project>

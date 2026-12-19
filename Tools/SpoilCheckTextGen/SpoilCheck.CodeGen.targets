@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    SpoilCheck.CodeGen.targets (v1.0.0)
+    Import this file in any compatible RimWorld 1.7 mod .csproj to automatically validate
+    Spoilers/spoilcheck_secrets.xml and generate playable Keyed XMLs, personal 01/02/03 Markdowns,
+    and optional C# registration code before compilation.
+
+    Properties you may override before importing:
+      SpoilCheckManifestPath     (default: $(MSBuildProjectDirectory)\..\..\Spoilers\spoilcheck_secrets.xml)
+      SpoilCheckModRoot          (default: $(MSBuildProjectDirectory)\..\..)
+      SpoilCheckVersionDir       (default: 1.7)
+      SpoilCheckGeneratedCsPath  (default: $(MSBuildProjectDirectory)\Generated\SpoilCheckManifest.g.cs)
+      SpoilCheckGeneratedNs      (default: $(RootNamespace))
+  -->
+  <PropertyGroup>
+    <SpoilCheckToolProject Condition="'$(SpoilCheckToolProject)' == ''">$(MSBuildThisFileDirectory)SpoilCheckTextGen.csproj</SpoilCheckToolProject>
+    <SpoilCheckToolDll Condition="'$(SpoilCheckToolDll)' == ''">$(MSBuildThisFileDirectory)bin\Release\net10.0\SpoilCheckTextGen.dll</SpoilCheckToolDll>
+    <SpoilCheckModRoot Condition="'$(SpoilCheckModRoot)' == ''">$(MSBuildProjectDirectory)\..\..</SpoilCheckModRoot>
+    <SpoilCheckManifestPath Condition="'$(SpoilCheckManifestPath)' == ''">$(SpoilCheckModRoot)\Spoilers\spoilcheck_secrets.xml</SpoilCheckManifestPath>
+    <SpoilCheckVersionDir Condition="'$(SpoilCheckVersionDir)' == ''">1.7</SpoilCheckVersionDir>
+    <SpoilCheckGeneratedCsPath Condition="'$(SpoilCheckGeneratedCsPath)' == ''">$(MSBuildProjectDirectory)\Generated\SpoilCheckManifest.g.cs</SpoilCheckGeneratedCsPath>
+    <SpoilCheckGeneratedNs Condition="'$(SpoilCheckGeneratedNs)' == ''">$(RootNamespace)</SpoilCheckGeneratedNs>
+  </PropertyGroup>
+
+  <Target Name="SpoilCheckGenerateFromManifest" BeforeTargets="CoreCompile" Condition="Exists('$(SpoilCheckManifestPath)')">
+    <MSBuild Projects="$(SpoilCheckToolProject)" Properties="Configuration=Release" Condition="!Exists('$(SpoilCheckToolDll)')" />
+    <Exec Command="dotnet &quot;$(SpoilCheckToolDll)&quot; --manifest &quot;$(SpoilCheckManifestPath)&quot; --mod-root &quot;$(SpoilCheckModRoot)&quot; --version-dir &quot;$(SpoilCheckVersionDir)&quot; --csharp-out &quot;$(SpoilCheckGeneratedCsPath)&quot; --namespace &quot;$(SpoilCheckGeneratedNs)&quot;" />
+    <ItemGroup>
+      <Compile Include="$(SpoilCheckGeneratedCsPath)" Condition="Exists('$(SpoilCheckGeneratedCsPath)') and !(@(Compile->AnyHaveMetadataValue('FullPath', '$([System.IO.Path]::GetFullPath($(SpoilCheckGeneratedCsPath)))')))" />
+    </ItemGroup>
+  </Target>
+</Project>

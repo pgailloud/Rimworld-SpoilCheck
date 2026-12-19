@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Spoil Check Demo Beta (Rust Lantern)</name>
+  <author>GeMiniMods</author>
+  <packageId>spoilcheck.demo.beta</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>Second standalone, disableable demo mod with fictional secrets for testing cross-mod interactions, inspection observation, and isolated faulty predicates.</description>
+</ModMetaData>

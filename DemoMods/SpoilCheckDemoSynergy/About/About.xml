@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Spoil Check Demo Synergy (Alpha + Beta Interaction)</name>
+  <author>GeMiniMods</author>
+  <packageId>spoilcheck.demo.synergy</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>Third-party demo mod declaring a purely fictional cross-mod Interaction between Demo Alpha and Demo Beta without modifying either mod.</description>
+</ModMetaData>
