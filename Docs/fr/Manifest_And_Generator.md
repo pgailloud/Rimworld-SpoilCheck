@@ -86,7 +86,11 @@ Lors de la compilation (`dotnet build`), `SpoilCheckTextGen` produit :
 Ni `Spoilers/spoilcheck_secrets.xml` ni les trois Markdown `01/02/03` ne sont lus en jeu. Vous pouvez exclure intégralement le dossier `Spoilers/` de votre package Workshop : le mod distribué embarque ses textes localisables dans `1.7/Languages/` et ses métadonnées déclaratives dans sa DLL.
 
 ### Traductions tierces (sans écrasement)
-Les traducteurs tiers peuvent ajouter n'importe quelle nouvelle langue (ex. `1.7/Languages/German/Keyed/...` ou un mod de traduction séparé) en utilisant les clés standard générées (`<KeyPrefix>_SC_<id_slug>_Title`, `_Hint`, `_Reveal`). Le générateur ne touche **jamais** aux dossiers de langues non listés dans `<Languages>` ni aux autres fichiers `Keyed`.
+Les traducteurs tiers peuvent ajouter n'importe quelle nouvelle langue (ex. `1.7/Languages/German/Keyed/...` ou un mod de traduction séparé) en utilisant les clés générées standard :
+- Secrets : `<KeyPrefix>_SC_<id_slug>_Title`, `<KeyPrefix>_SC_<id_slug>_Hint`, `<KeyPrefix>_SC_<id_slug>_Reveal`
+- Options secrètes : `<KeyPrefix>_SCOpt_<option_id_slug>_Label`, `<KeyPrefix>_SCOpt_<option_id_slug>_Tip`
+
+*(où `<id_slug>` remplace tout caractère non alphanumérique par `_`)*. Le générateur ne touche **jamais** aux dossiers de langues non listés dans `<Languages>` ni aux autres fichiers `Keyed`.
 
 ---
 

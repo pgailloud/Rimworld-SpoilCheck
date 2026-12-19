@@ -105,4 +105,5 @@ void DrawFloatSecretOption(Listing_Standard listing, string optionId, string fal
 void DrawIntSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref int fallbackSettingValue, int min, int max, string suffix = "")
 ```
 - Affichent automatiquement le bandeau de profil (local en partie / global au menu principal), la case à cocher de révélation groupée avec décompte exact sans doublons, les lignes anonymisées pour les options verrouillées et les contrôles éditables dès déverrouillage.
+- Pour les options de type `string` (lues via `GetEffectiveString`), testez `IsOptionUnlocked(optionId)` pour conditionner votre propre champ texte personnalisé dans `DoSettingsWindowContents`.
 - Sans Spoil Check, affichent simplement vos contrôles vanilla liés à `fallbackSettingValue`.

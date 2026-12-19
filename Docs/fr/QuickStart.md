@@ -64,11 +64,28 @@ Créez `Spoilers/spoilcheck_secrets.xml` à la racine de votre mod :
 </SpoilCheckManifest>
 ```
 
-Ajoutez l'import MSBuild à la fin de votre `.csproj` :
+Ajoutez l'import MSBuild à la fin de votre `.csproj` (exemple minimal complet pour RimWorld 1.7 / Waylith) :
 
 ```xml
-<Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <OutputPath>..\..\1.7\Assemblies\</OutputPath>
+    <RimWorldDir Condition="'$(RimWorldDir)' == ''">F:\Jeux\Steam\steamapps\common\RimWorld</RimWorldDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="path\to\PublicBridge\SpoilCheckBridge.cs" Link="SpoilCheckBridge.cs" />
+    <Reference Include="Assembly-CSharp"><HintPath>$(RimWorldDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityStubs"><HintPath>$(RimWorldDir)\UnityStubs.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
+</Project>
 ```
+
+> **Espace de noms généré :** `SpoilCheckManifestGenerated` est généré par défaut dans `$(RootNamespace)` (surchargeable via `<SpoilCheckGeneratedNs>`).
 
 À chaque `dotnet build`, le générateur valide votre manifeste et génère automatiquement :
 - `1.7/Languages/English/Keyed/MonMod_SpoilCheck_Generated.xml` et `French/...`

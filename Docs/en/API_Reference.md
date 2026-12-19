@@ -104,4 +104,5 @@ void DrawFloatSecretOption(Listing_Standard listing, string optionId, string fal
 void DrawIntSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref int fallbackSettingValue, int min, int max, string suffix = "")
 ```
 - Automatically render the active profile banner (Local Colony in-game / Global Profile at main menu), grouped reveal checkbox with exact deduplicated secret count, anonymized rows for locked options, and live editors when unlocked.
+- For `string` options (read via `GetEffectiveString`), check `IsOptionUnlocked(optionId)` before rendering your custom text field in `DoSettingsWindowContents`.
 - Without Spoil Check, fall back cleanly to vanilla RimWorld controls bound to `fallbackSettingValue`.

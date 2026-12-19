@@ -84,7 +84,11 @@ On every `dotnet build`, `SpoilCheckTextGen` produces:
 Neither `Spoilers/spoilcheck_secrets.xml` nor the `01/02/03` Markdown files are ever needed at runtime. You can exclude `Spoilers/` completely from Workshop uploads.
 
 ### Third-Party Translations
-Translators can add any additional language via standard RimWorld `Languages/<Lang>/Keyed/` files without modifying your manifest. Re-running the generator never touches undeclared language folders or separate Keyed XML files.
+Translators can add any additional language via standard RimWorld `Languages/<Lang>/Keyed/` files without modifying your manifest, using the generated key naming convention:
+- Secrets: `<KeyPrefix>_SC_<id_slug>_Title`, `<KeyPrefix>_SC_<id_slug>_Hint`, `<KeyPrefix>_SC_<id_slug>_Reveal`
+- Secret options: `<KeyPrefix>_SCOpt_<option_id_slug>_Label`, `<KeyPrefix>_SCOpt_<option_id_slug>_Tip`
+
+*(where `<id_slug>` replaces any non-alphanumeric character with `_`)*. Re-running the generator never touches undeclared language folders or separate Keyed XML files.
 
 ---
 
