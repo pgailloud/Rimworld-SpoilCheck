@@ -8,7 +8,7 @@
   </supportedVersions>
   <loadAfter>
     <li>Ludeon.RimWorld</li>
-    <li>spoilcheck.mod</li>
+    <li>Laurient.SpoilCheck</li>
   </loadAfter>
   <description>Third-party demo mod declaring a purely fictional cross-mod Interaction between Demo Alpha and Demo Beta without modifying either mod.</description>
 </ModMetaData>

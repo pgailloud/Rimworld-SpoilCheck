@@ -1,5 +1,7 @@
 # Rapport de tests — Spoil Check V1.0.2 (`TEST_RESULTS.md`)
 
+> Ce rapport précède la migration des identifiants. Pour reproduire les tests, utiliser `Laurient.SpoilCheck`.
+
 **Environnement vérifié :**
 - RimWorld `1.7.5041 rev1065` (moteur **Waylith / Vulkan**, runtime `.NET 10.0`)
 - Dépendances : `Ludeon.RimWorld` (Core) + `brrainz.harmony` (aucun DLC requis)

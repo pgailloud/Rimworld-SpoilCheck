@@ -8,7 +8,7 @@
   </supportedVersions>
   <loadAfter>
     <li>Ludeon.RimWorld</li>
-    <li>spoilcheck.mod</li>
+    <li>Laurient.SpoilCheck</li>
   </loadAfter>
   <description>Standalone, disableable demonstration mod with purely fictional secrets for testing Spoil Check (zero hard dependency on SpoilCheck.dll).</description>
 </ModMetaData>

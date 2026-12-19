@@ -28,19 +28,19 @@ Copiez `SpoilCheckBridge.cs` dans les sources de votre mod (ou liez-le dans votr
 
 ## 3. Déclarer Spoil Check comme dépendance facultative (`About/About.xml`)
 
-Dans le fichier `About/About.xml` de votre mod, ajoutez `<li>spoilcheck.mod</li>` dans la section `<loadAfter>` :
+Dans le fichier `About/About.xml` de votre mod, ajoutez `<li>Laurient.SpoilCheck</li>` dans la section `<loadAfter>` :
 
 ```xml
 <loadAfter>
   <!-- Conservez toutes vos entrées loadAfter existantes (ex. Ludeon.RimWorld, brrainz.harmony, etc.) -->
   <li>Ludeon.RimWorld</li>
-  <li>spoilcheck.mod</li>
+  <li>Laurient.SpoilCheck</li>
 </loadAfter>
 ```
 
 Règles impératives :
 - **Conservez les entrées `<loadAfter>` existantes** de votre mod.
-- **Ne déclarez pas** `spoilcheck.mod` dans `<modDependencies>`.
+- **Ne déclarez pas** `Laurient.SpoilCheck` dans `<modDependencies>`.
 - **Ne déclarez pas** Spoil Check comme élément obligatoire (*Required Item*) sur le Steam Workshop.
 - Lorsque les deux mods sont actifs, **Spoil Check doit être chargé avant votre mod** (le tri automatique de RimWorld s'en charge grâce à `<loadAfter>`).
 - Lorsque Spoil Check est absent, RimWorld n'affiche **aucun avertissement de dépendance manquante**.

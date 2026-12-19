@@ -88,13 +88,13 @@ SpoilCheckBridge.RegisterPhotoVisualDrawer("author.mymod", (map, viewRect) =>
 ## 5. Short Migration Checklist for an Existing 01/02/03 Mod
 
 1. Link `PublicBridge/SpoilCheckBridge.cs` in your `.csproj` (no `SpoilCheck.dll` reference).
-2. Declare optional load ordering in `About/About.xml`: add `<li>spoilcheck.mod</li>` inside `<loadAfter>` while keeping all existing `<loadAfter>` entries. **Never** add `spoilcheck.mod` to `<modDependencies>` or list it as a required item on Steam Workshop (this ensures Spoil Check loads before your mod when both are active, with zero missing-dependency warnings when Spoil Check is absent).
+2. Declare optional load ordering in `About/About.xml`: add `<li>Laurient.SpoilCheck</li>` inside `<loadAfter>` while keeping all existing `<loadAfter>` entries. **Never** add `Laurient.SpoilCheck` to `<modDependencies>` or list it as a required item on Steam Workshop (this ensures Spoil Check loads before your mod when both are active, with zero missing-dependency warnings when Spoil Check is absent).
 3. Create `Spoilers/spoilcheck_secrets.xml` with stable IDs (`packageid.stable_slug`), categories, linked options, and your 01/02/03 texts in English & French.
 4. Import `Tools/SpoilCheckTextGen/SpoilCheck.CodeGen.targets` in your `.csproj` and run `dotnet build` to generate playable `Keyed` XMLs, `SpoilCheckManifest.g.cs`, and personal `01/02/03` Markdowns.
 5. Call `SpoilCheckManifestGenerated.RegisterAll();` in your `Mod` constructor.
 6. Hook your existing gameplay detection sites to `NotifyInstant` or `OpenOpportunity` / `UpdateOpportunity` / `CloseOpportunity` / `CancelOpportunity`.
 7. Route secret settings through `SpoilCheckBridge.GetEffective*(...)` and render them with `DrawModSecretOptionsHeader` / `Draw*SecretOption`.
 8. **Pre-release validation checklist**:
-   - Run **RimWorld's Auto-sort** with both mods enabled: verify `spoilcheck.mod` is sorted **before** your mod with zero warnings.
+   - Run **RimWorld's Auto-sort** with both mods enabled: verify `Laurient.SpoilCheck` is sorted **before** your mod with zero warnings.
    - Run **RimWorld's Auto-sort and mod config check** without Spoil Check: verify **zero missing-dependency warnings**, zero errors, and full standalone behavior.
    - Test with Spoil Check active after excluding the `Spoilers/` folder completely.

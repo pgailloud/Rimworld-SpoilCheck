@@ -19,7 +19,7 @@ Spoil Check expose :
 | `Faulted` | Erreur inattendue lors de la liaison | Avertissement journalisé ; mode inactif sûr sans planter votre mod |
 
 ### Ordre de chargement facultatif (`About/About.xml`)
-- Ajoutez `<li>spoilcheck.mod</li>` dans `<loadAfter>` de votre `About/About.xml` (en conservant vos entrées existantes), **sans jamais** le mettre dans `<modDependencies>` ni en dépendance obligatoire sur le Steam Workshop. Spoil Check se charge ainsi avant votre mod quand les deux sont actifs, sans provoquer d'avertissement de dépendance manquante lorsqu'il est absent.
+- Ajoutez `<li>Laurient.SpoilCheck</li>` dans `<loadAfter>` de votre `About/About.xml` (en conservant vos entrées existantes), **sans jamais** le mettre dans `<modDependencies>` ni en dépendance obligatoire sur le Steam Workshop. Spoil Check se charge ainsi avant votre mod quand les deux sont actifs, sans provoquer d'avertissement de dépendance manquante lorsqu'il est absent.
 
 ### Isolation des erreurs
 - Chaque point d'entrée de `SpoilCheckAbiV1` et `SpoilCheckBridge` est protégé par un `try/catch` isolé.

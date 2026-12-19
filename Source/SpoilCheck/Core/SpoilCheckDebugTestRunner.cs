@@ -380,7 +380,7 @@ namespace SpoilCheck.QA
             {
                 Id = sc03Id,
                 Category = SecretCategory.Discovery,
-                OwnerModPackageId = "spoilcheck.mod",
+                OwnerModPackageId = "Laurient.SpoilCheck",
                 FallbackTitle = "QA SC03 Predicate Secret",
                 FallbackHint = "QA hint",
                 FallbackReveal = "QA reveal",
@@ -434,7 +434,7 @@ namespace SpoilCheck.QA
                 {
                     Id = simId,
                     Category = SecretCategory.Discovery,
-                    OwnerModPackageId = "spoilcheck.mod",
+                    OwnerModPackageId = "Laurient.SpoilCheck",
                     FallbackTitle = "QA SC05 Simultaneous",
                     FallbackHint = "QA hint",
                     FallbackReveal = "QA reveal",
@@ -469,7 +469,7 @@ namespace SpoilCheck.QA
             {
                 Id = attContId,
                 Category = SecretCategory.Discovery,
-                OwnerModPackageId = "spoilcheck.mod",
+                OwnerModPackageId = "Laurient.SpoilCheck",
                 FallbackTitle = "QA SC04 Attentive Continuous",
                 FallbackHint = "QA hint",
                 FallbackReveal = "QA reveal",
@@ -523,7 +523,7 @@ namespace SpoilCheck.QA
             {
                 Id = attCumId,
                 Category = SecretCategory.Discovery,
-                OwnerModPackageId = "spoilcheck.mod",
+                OwnerModPackageId = "Laurient.SpoilCheck",
                 FallbackTitle = "QA SC04 Attentive Cumulative",
                 FallbackHint = "QA hint",
                 FallbackReveal = "QA reveal",
@@ -559,7 +559,7 @@ namespace SpoilCheck.QA
             {
                 Id = sc08Id,
                 Category = SecretCategory.Discovery,
-                OwnerModPackageId = "spoilcheck.mod",
+                OwnerModPackageId = "Laurient.SpoilCheck",
                 FallbackTitle = "QA SC08 Attentive 3s",
                 FallbackHint = "QA hint",
                 FallbackReveal = "QA reveal",
@@ -630,7 +630,7 @@ namespace SpoilCheck.QA
             {
                 Id = vfSecretId,
                 Category = SecretCategory.Discovery,
-                OwnerModPackageId = "spoilcheck.mod",
+                OwnerModPackageId = "Laurient.SpoilCheck",
                 FallbackTitle = "QA SC05 Viewfinder",
                 FallbackHint = "QA hint",
                 FallbackReveal = "QA reveal",

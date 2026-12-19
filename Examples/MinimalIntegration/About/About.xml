@@ -8,7 +8,7 @@
   </supportedVersions>
   <loadAfter>
     <li>Ludeon.RimWorld</li>
-    <li>spoilcheck.mod</li>
+    <li>Laurient.SpoilCheck</li>
   </loadAfter>
   <description>Minimal compilable example showing optional Spoil Check integration without any reference to SpoilCheck.dll.</description>
 </ModMetaData>
