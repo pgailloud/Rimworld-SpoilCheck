@@ -7,6 +7,10 @@
   <SpoilCheck_UI_ProfileGlobalLabel>Global : {0}</SpoilCheck_UI_ProfileGlobalLabel>
   <SpoilCheck_UI_ViewingGlobalBanner>Consultation du profil global — la partie active reste régie par le profil local « {0} ». Cette consultation ne modifie aucun réglage de la colonie.</SpoilCheck_UI_ViewingGlobalBanner>
   <SpoilCheck_UI_CopyProfiles>Copier les profils...</SpoilCheck_UI_CopyProfiles>
+  <SpoilCheck_UI_RenameProfile>Renommer</SpoilCheck_UI_RenameProfile>
+  <SpoilCheck_UI_RenameProfileTitle>Renommer le profil</SpoilCheck_UI_RenameProfileTitle>
+  <SpoilCheck_UI_SectionLinkedOptions>Options secrètes liées</SpoilCheck_UI_SectionLinkedOptions>
+  <SpoilCheck_UI_LinkedOptionsSummary>{0} sur {1} option(s) secrète(s) liée(s) débloquée(s) dans ce profil (réglables dans les paramètres du mod source).</SpoilCheck_UI_LinkedOptionsSummary>
   <SpoilCheck_UI_CopyRequiresGame>Chargez ou démarrez une partie pour copier les trouvailles entre le profil local et le profil global.</SpoilCheck_UI_CopyRequiresGame>
   <SpoilCheck_UI_CopyLocalToGlobal>Copier Local → Global...</SpoilCheck_UI_CopyLocalToGlobal>
   <SpoilCheck_UI_CopyGlobalToLocal>Copier Global → Local...</SpoilCheck_UI_CopyGlobalToLocal>

@@ -102,6 +102,19 @@ namespace SpoilCheck.Missed
             if (Time.realtimeSinceStartup - pendingBatch[0].QueuedRealtime < BatchWindowSeconds)
                 return;
 
+            FlushBatchInternal();
+        }
+
+        internal static void FlushNowForQA()
+        {
+            if (pendingBatch.Count == 0)
+                return;
+            FlushBatchInternal();
+        }
+
+        private static void FlushBatchInternal()
+        {
+
             var comp = ProfileManager.LocalGameComponent;
             var settings = SpoilCheckMod.Settings;
             if (comp == null || (settings != null && !settings.EnableMissedOpportunityLetters))

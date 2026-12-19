@@ -240,6 +240,14 @@ namespace SpoilCheck.Observation
             if (ws.WindowsForcePause)
                 return true;
 
+            // Any open dialog window (mod settings, dialogs, pause menu) obscures the playfield
+            for (int i = 0; i < ws.Windows.Count; i++)
+            {
+                var w = ws.Windows[i];
+                if (w != null && !(w is ImmediateWindow) && !(w is MainTabWindow_Inspect) && !(w is MainTabWindow_Architect))
+                    return true;
+            }
+
             // Main tab windows (SpoilCheck, Research, History, etc.) cover the playfield
             if (Find.MainTabsRoot != null && Find.MainTabsRoot.OpenTab != null &&
                 Find.MainTabsRoot.OpenTab != MainButtonDefOf.Inspect &&

@@ -71,7 +71,9 @@ namespace SpoilCheck.UI
             ProfileManager.EnsureGlobalLoaded();
 
             var mods = SecretRegistry.GetRegisteredModPackageIds();
+            bool hasInteractions = SecretRegistry.GetAvailableInteractions().Any();
             if (string.IsNullOrEmpty(selectedModOrCollection) ||
+                (selectedModOrCollection == InteractionsCollectionKey && !hasInteractions && mods.Count > 0) ||
                 (selectedModOrCollection != InteractionsCollectionKey && !mods.Contains(selectedModOrCollection, StringComparer.OrdinalIgnoreCase)))
             {
                 selectedModOrCollection = mods.Count > 0 ? mods[0] : InteractionsCollectionKey;
@@ -131,7 +133,13 @@ namespace SpoilCheck.UI
                 Find.WindowStack.Add(new FloatMenu(opts));
             }
 
-            Rect copyBtn = new Rect(profBtn.xMax + 6f, row1.y, 165f, 28f);
+            Rect renameBtn = new Rect(profBtn.xMax + 6f, row1.y, 82f, 28f);
+            if (Widgets.ButtonText(renameBtn, "SpoilCheck_UI_RenameProfile".Translate().Resolve()))
+            {
+                Find.WindowStack.Add(new Dialog_SpoilCheckRenameProfile(viewed));
+            }
+
+            Rect copyBtn = new Rect(renameBtn.xMax + 6f, row1.y, 155f, 28f);
             if (Widgets.ButtonText(copyBtn, "SpoilCheck_UI_CopyProfiles".Translate().Resolve()))
             {
                 OpenCopyProfilesMenu();
@@ -390,9 +398,9 @@ namespace SpoilCheck.UI
             var state = rec?.DisplayState ?? SecretDisplayState.Hidden;
             bool isGoverningLocal = ProfileManager.HasLocalGame && !viewed.IsGlobal;
 
-            // Compute scrollable content height generously
+            // Compute dynamic scrollable content height accurately
             float contentW = inner.width - 16f;
-            float estH = 720f;
+            float estH = EstimateDetailHeight(def, rec, state, contentW, isGoverningLocal);
             Rect viewRect = new Rect(0f, 0f, contentW, Mathf.Max(inner.height, estH));
 
             Widgets.BeginScrollView(inner, ref rightScroll, viewRect);
@@ -460,7 +468,54 @@ namespace SpoilCheck.UI
                 y = DrawLockedRevealActions(contentW, y, def, viewed);
             }
 
+            // Section 4: Linked Secret Options summary (never leaks locked option labels!)
+            if (def.LinkedOptionIds != null && def.LinkedOptionIds.Count > 0)
+            {
+                y = DrawSectionHeader(contentW, y, "SpoilCheck_UI_SectionLinkedOptions".Translate().Resolve());
+                int unlockedCount = 0;
+                for (int i = 0; i < def.LinkedOptionIds.Count; i++)
+                {
+                    if (Options.SecretOptionsEngine.IsOptionUnlocked(def.LinkedOptionIds[i], viewed))
+                        unlockedCount++;
+                }
+                string optSummary = "SpoilCheck_UI_LinkedOptionsSummary".Translate(unlockedCount, def.LinkedOptionIds.Count).Resolve();
+                float oH = Mathf.Max(22f, Text.CalcHeight(optSummary, contentW));
+                Widgets.Label(new Rect(0f, y, contentW, oH), optSummary);
+                y += oH + 8f;
+            }
+
             Widgets.EndScrollView();
+        }
+
+        private static float EstimateDetailHeight(SecretDefinition def, SecretRecord rec, SecretDisplayState state, float contentW, bool isGoverningLocal)
+        {
+            float h = 120f;
+            if (state == SecretDisplayState.Discovered)
+            {
+                float cardW = Mathf.Min(contentW, 340f);
+                h += (cardW - 20f) * (9f / 16f) + 75f;
+                if (isGoverningLocal && ObservationManager.CanRetakePhoto(def.Id, out _))
+                    h += 38f;
+            }
+            else if (state == SecretDisplayState.SpoiledAndEncountered)
+            {
+                h += 34f;
+            }
+
+            h += 36f;
+            h += (rec != null && rec.CanReadHint)
+                ? Mathf.Max(30f, Text.CalcHeight(def.GetTranslatedHint(), contentW)) + 16f
+                : 82f;
+
+            h += 36f;
+            h += (rec != null && rec.CanReadReveal)
+                ? Mathf.Max(30f, Text.CalcHeight(def.GetTranslatedReveal(), contentW)) + 16f
+                : 54f;
+
+            if (def.LinkedOptionIds != null && def.LinkedOptionIds.Count > 0)
+                h += 70f;
+
+            return h + 24f;
         }
 
         private float DrawPolaroidMemoryCard(float contentW, float y, SecretDefinition def, SecretRecord rec, bool isGoverningLocal)
@@ -847,6 +902,51 @@ namespace SpoilCheck.UI
 
             Text.Anchor = TextAnchor.UpperLeft;
             GUI.color = prev;
+        }
+    }
+
+    public sealed class Dialog_SpoilCheckRenameProfile : Window
+    {
+        private readonly SecretProfile profile;
+        private string curName;
+
+        public override Vector2 InitialSize => new Vector2(380f, 165f);
+
+        public Dialog_SpoilCheckRenameProfile(SecretProfile profile)
+        {
+            this.profile = profile;
+            curName = profile?.ProfileName ?? string.Empty;
+            doCloseX = true;
+            forcePause = true;
+            absorbInputAroundWindow = true;
+            closeOnAccept = false;
+        }
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 32f), "SpoilCheck_UI_RenameProfileTitle".Translate().Resolve());
+            Text.Font = GameFont.Small;
+
+            curName = Widgets.TextField(new Rect(0f, 42f, inRect.width, 30f), curName);
+
+            Rect okBtn = new Rect(0f, inRect.height - 34f, inRect.width * 0.5f - 6f, 32f);
+            Rect cancelBtn = new Rect(okBtn.xMax + 12f, inRect.height - 34f, inRect.width * 0.5f - 6f, 32f);
+
+            if (Widgets.ButtonText(okBtn, "OK".Translate().Resolve()))
+            {
+                string trimmed = (curName ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(trimmed) && profile != null)
+                {
+                    profile.ProfileName = trimmed;
+                    ProfileManager.NotifyProfileMutated(profile);
+                    Close();
+                }
+            }
+            if (Widgets.ButtonText(cancelBtn, "Cancel".Translate().Resolve()))
+            {
+                Close();
+            }
         }
     }
 }

@@ -7,6 +7,10 @@
   <SpoilCheck_UI_ProfileGlobalLabel>Global: {0}</SpoilCheck_UI_ProfileGlobalLabel>
   <SpoilCheck_UI_ViewingGlobalBanner>Viewing Global Profile — the active colony remains governed by Local Profile "{0}". Consulting this view never alters colony settings.</SpoilCheck_UI_ViewingGlobalBanner>
   <SpoilCheck_UI_CopyProfiles>Copy profiles...</SpoilCheck_UI_CopyProfiles>
+  <SpoilCheck_UI_RenameProfile>Rename</SpoilCheck_UI_RenameProfile>
+  <SpoilCheck_UI_RenameProfileTitle>Rename Profile</SpoilCheck_UI_RenameProfileTitle>
+  <SpoilCheck_UI_SectionLinkedOptions>Linked Secret Options</SpoilCheck_UI_SectionLinkedOptions>
+  <SpoilCheck_UI_LinkedOptionsSummary>{0} of {1} linked secret option(s) unlocked in this profile (configured in the source mod's settings).</SpoilCheck_UI_LinkedOptionsSummary>
   <SpoilCheck_UI_CopyRequiresGame>Load or start a game to copy discoveries between your local colony profile and the global profile.</SpoilCheck_UI_CopyRequiresGame>
   <SpoilCheck_UI_CopyLocalToGlobal>Copy Local → Global...</SpoilCheck_UI_CopyLocalToGlobal>
   <SpoilCheck_UI_CopyGlobalToLocal>Copy Global → Local...</SpoilCheck_UI_CopyGlobalToLocal>
