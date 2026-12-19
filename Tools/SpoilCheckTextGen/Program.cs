@@ -248,13 +248,14 @@ internal static class Program
         string combineMode = ((string)se.Element("CombineMode") ?? "AllOf").Trim();
         string obsLevel = ((string)se.Element("ObservationLevel") ?? "Normal").Trim();
         float attentiveSec = float.TryParse((string)se.Element("AttentiveDurationSeconds") ?? "1.5", NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 1.5f;
+        bool attentiveCumulative = bool.TryParse((string)se.Element("AttentiveCumulative") ?? "false", out var ac) && ac;
         bool obsAfter = bool.TryParse((string)se.Element("ObservableAfterAction") ?? "false", out var oa) && oa;
         bool allowMissed = !bool.TryParse((string)se.Element("AllowMissedOpportunityLetter") ?? "true", out var am) || am;
 
         return new ParsedSecret(
             id, category, modPackageId, relatedMods, requiredMods, linkedOptions,
             titleKey, hintKey, revealKey, textsByLang,
-            obsFlags, combineMode, obsLevel, attentiveSec, obsAfter, allowMissed);
+            obsFlags, combineMode, obsLevel, attentiveSec, attentiveCumulative, obsAfter, allowMissed);
     }
 
     private static ParsedOption ParseAndValidateOption(
@@ -438,6 +439,8 @@ internal static class Program
             sb.AppendLine($"                CombineMode = {combineExpr},");
             sb.AppendLine($"                ObservationLevel = BridgeObservationLevel.{s.ObservationLevel},");
             sb.AppendLine($"                AttentiveDurationSeconds = {s.AttentiveDurationSeconds.ToString("0.###", CultureInfo.InvariantCulture)}f,");
+            if (s.AttentiveCumulative)
+                sb.AppendLine("                AttentiveCumulative = true,");
             sb.AppendLine($"                ObservableAfterAction = {(s.ObservableAfterAction ? "true" : "false")},");
             sb.AppendLine($"                AllowMissedOpportunityLetter = {(s.AllowMissedOpportunityLetter ? "true" : "false")},");
             if (s.LinkedOptions.Count > 0)
@@ -554,6 +557,7 @@ internal static class Program
         string CombineMode,
         string ObservationLevel,
         float AttentiveDurationSeconds,
+        bool AttentiveCumulative,
         bool ObservableAfterAction,
         bool AllowMissedOpportunityLetter);
 

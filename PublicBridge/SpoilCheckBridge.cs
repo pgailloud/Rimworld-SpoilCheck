@@ -84,6 +84,7 @@ namespace SpoilCheck.Bridge
         public BridgeConditionCombineMode CombineMode = BridgeConditionCombineMode.AllOf;
         public BridgeObservationLevel ObservationLevel = BridgeObservationLevel.Normal;
         public float AttentiveDurationSeconds = 1.5f;
+        public bool AttentiveCumulative = false;
         public bool ObservableAfterAction;
         public bool AllowMissedOpportunityLetter = true;
         public string[] LinkedOptionIds;
@@ -155,11 +156,17 @@ namespace SpoilCheck.Bridge
 
         private static BridgeStatus status = BridgeStatus.NotYetBound;
         private static bool flushScheduled;
+        private static bool notInstalledRecheckDone;
         private static bool loggedIncompatible;
+        private static Type cachedAbiType;
+
+        // Diagnostic counter to verify zero repeated AppDomain assembly scans when Spoil Check is absent
+        public static int AssemblyScanCount { get; private set; }
 
         private static readonly List<BridgeSecretRegistration> queuedSecrets = new List<BridgeSecretRegistration>();
         private static readonly List<BridgeOptionRegistration> queuedOptions = new List<BridgeOptionRegistration>();
         private static readonly List<Action> queuedOptionListeners = new List<Action>();
+        private static readonly List<KeyValuePair<string, Action<Map, CellRect>>> queuedVisualDrawers = new List<KeyValuePair<string, Action<Map, CellRect>>>();
 
         private delegate bool RegisterSecretDelegate(
             string id,
@@ -202,6 +209,9 @@ namespace SpoilCheck.Bridge
         private static Action<Listing_Standard, string, float, float, string, string> fnDrawFloat;
         private static Action<Listing_Standard, string, int, int, string> fnDrawInt;
         private static Action<Action> fnSubscribeOptionsChanged;
+        // Optional ABI v1.1 additive delegates (null when running against an older v1.0 Spoil Check)
+        private static Func<string, bool, bool> fnConfigureSecretAttentiveMode;
+        private static Action<string, Action<Map, CellRect>> fnRegisterPhotoVisualDrawer;
 
         public static BridgeStatus Status
         {
@@ -216,18 +226,96 @@ namespace SpoilCheck.Bridge
 
         public static void EnsureBound()
         {
-            if (status == BridgeStatus.Active || status == BridgeStatus.IncompatibleVersion || status == BridgeStatus.Faulted)
+            // SC-02: Fast O(1) early-return for all resolved states — INCLUDING NotInstalled!
+            if (status == BridgeStatus.Active ||
+                status == BridgeStatus.NotInstalled ||
+                status == BridgeStatus.IncompatibleVersion ||
+                status == BridgeStatus.Faulted)
+            {
                 return;
+            }
 
+            // If we already found the ABI type during early startup (NotYetInitialized),
+            // check readiness directly via cached delegate without re-scanning AppDomain assemblies.
+            if (status == BridgeStatus.NotYetInitialized && cachedAbiType != null && fnIsReady != null)
+            {
+                try
+                {
+                    if (!fnIsReady())
+                        return;
+                    BindAllDelegates(cachedAbiType);
+                    status = BridgeStatus.Active;
+                    FlushQueuedRegistrations();
+                }
+                catch (Exception ex)
+                {
+                    status = BridgeStatus.Faulted;
+                    Log.Warning($"[SpoilCheckBridge] Deferred binding failed safely: {ex.Message}");
+                }
+                return;
+            }
+
+            TryBindFromType(FindAbiType(), allowDeferredRetry: true);
+        }
+
+        /// <summary>
+        /// Evaluates ABI compatibility against an explicit ABI type (used by QA tests to verify
+        /// IncompatibleVersion handling against a Major != 1 ABI without modifying loaded assemblies).
+        /// </summary>
+        public static BridgeStatus ProbeAbiTypeCompatibility(Type abiType, out string diagnostic)
+        {
+            diagnostic = null;
+            if (abiType == null)
+            {
+                diagnostic = "ABI type is null.";
+                return BridgeStatus.NotInstalled;
+            }
             try
             {
-                Type abiType = FindAbiType();
+                var mMajor = abiType.GetMethod("GetApiMajorVersion", BindingFlags.Public | BindingFlags.Static);
+                var mMinor = abiType.GetMethod("GetApiMinorVersion", BindingFlags.Public | BindingFlags.Static);
+                var mReady = abiType.GetMethod("IsReady", BindingFlags.Public | BindingFlags.Static);
+                if (mMajor == null || mMinor == null || mReady == null)
+                {
+                    diagnostic = "SpoilCheckAbiV1 missing version handshake methods.";
+                    return BridgeStatus.IncompatibleVersion;
+                }
+
+                int major = (int)mMajor.Invoke(null, null);
+                int minor = (int)mMinor.Invoke(null, null);
+                if (major != ExpectedAbiMajorVersion || minor < MinAbiMinorVersion)
+                {
+                    diagnostic = $"SpoilCheck ABI v{major}.{minor} is incompatible with bridge expectation v{ExpectedAbiMajorVersion}.{MinAbiMinorVersion}+.";
+                    return BridgeStatus.IncompatibleVersion;
+                }
+
+                bool ready = (bool)mReady.Invoke(null, null);
+                return ready ? BridgeStatus.Active : BridgeStatus.NotYetInitialized;
+            }
+            catch (Exception ex)
+            {
+                diagnostic = ex.Message;
+                return BridgeStatus.Faulted;
+            }
+        }
+
+        private static void TryBindFromType(Type abiType, bool allowDeferredRetry)
+        {
+            try
+            {
                 if (abiType == null)
                 {
                     status = BridgeStatus.NotInstalled;
+                    // Schedule ONE deferred re-check after startup finishes in case SpoilCheck loads late,
+                    // while keeping every call in the meantime O(1) with zero assembly rescans.
+                    if (allowDeferredRetry && !notInstalledRecheckDone)
+                    {
+                        ScheduleDeferredNotInstalledRecheck();
+                    }
                     return;
                 }
 
+                cachedAbiType = abiType;
                 var mMajor = abiType.GetMethod("GetApiMajorVersion", BindingFlags.Public | BindingFlags.Static);
                 var mMinor = abiType.GetMethod("GetApiMinorVersion", BindingFlags.Public | BindingFlags.Static);
                 var mReady = abiType.GetMethod("IsReady", BindingFlags.Public | BindingFlags.Static);
@@ -249,7 +337,8 @@ namespace SpoilCheck.Bridge
                 if (!fnIsReady())
                 {
                     status = BridgeStatus.NotYetInitialized;
-                    ScheduleDeferredFlush();
+                    if (allowDeferredRetry)
+                        ScheduleDeferredFlush();
                     return;
                 }
 
@@ -266,6 +355,7 @@ namespace SpoilCheck.Bridge
 
         private static Type FindAbiType()
         {
+            AssemblyScanCount++;
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
             for (int i = 0; i < assemblies.Length; i++)
             {
@@ -299,6 +389,9 @@ namespace SpoilCheck.Bridge
             fnDrawFloat = Bind<Action<Listing_Standard, string, float, float, string, string>>(t, "DrawFloatSecretOption");
             fnDrawInt = Bind<Action<Listing_Standard, string, int, int, string>>(t, "DrawIntSecretOption");
             fnSubscribeOptionsChanged = Bind<Action<Action>>(t, "SubscribeEffectiveOptionsChanged");
+            // Optional v1.1 methods: bind softly if available
+            fnConfigureSecretAttentiveMode = TryBindOptional<Func<string, bool, bool>>(t, "ConfigureSecretAttentiveMode");
+            fnRegisterPhotoVisualDrawer = TryBindOptional<Action<string, Action<Map, CellRect>>>(t, "RegisterPhotoVisualDrawer");
         }
 
         private static TDelegate Bind<TDelegate>(Type t, string methodName) where TDelegate : Delegate
@@ -307,6 +400,12 @@ namespace SpoilCheck.Bridge
             if (m == null)
                 throw new MissingMethodException(t.FullName, methodName);
             return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), m);
+        }
+
+        private static TDelegate TryBindOptional<TDelegate>(Type t, string methodName) where TDelegate : Delegate
+        {
+            var m = t.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static);
+            return m != null ? (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), m) : null;
         }
 
         private static void MarkIncompatible(string reason)
@@ -319,6 +418,29 @@ namespace SpoilCheck.Bridge
             }
         }
 
+        private static void ScheduleDeferredNotInstalledRecheck()
+        {
+            if (flushScheduled || notInstalledRecheckDone)
+                return;
+            flushScheduled = true;
+            LongEventHandler.ExecuteWhenFinished(() =>
+            {
+                flushScheduled = false;
+                if (notInstalledRecheckDone)
+                    return;
+                notInstalledRecheckDone = true;
+                if (status == BridgeStatus.NotInstalled)
+                {
+                    Type lateType = FindAbiType();
+                    if (lateType != null)
+                    {
+                        status = BridgeStatus.NotYetBound;
+                        TryBindFromType(lateType, allowDeferredRetry: false);
+                    }
+                }
+            });
+        }
+
         private static void ScheduleDeferredFlush()
         {
             if (flushScheduled)
@@ -329,7 +451,6 @@ namespace SpoilCheck.Bridge
                 flushScheduled = false;
                 if (status == BridgeStatus.NotYetInitialized || status == BridgeStatus.NotYetBound)
                 {
-                    status = BridgeStatus.NotYetBound;
                     EnsureBound();
                 }
             });
@@ -351,6 +472,14 @@ namespace SpoilCheck.Bridge
             for (int i = 0; i < queuedOptionListeners.Count; i++)
                 SafeCall(() => fnSubscribeOptionsChanged(queuedOptionListeners[i]));
             queuedOptionListeners.Clear();
+
+            for (int i = 0; i < queuedVisualDrawers.Count; i++)
+            {
+                var kv = queuedVisualDrawers[i];
+                if (fnRegisterPhotoVisualDrawer != null)
+                    SafeCall(() => fnRegisterPhotoVisualDrawer(kv.Key, kv.Value));
+            }
+            queuedVisualDrawers.Clear();
         }
 
         public static bool RegisterSecret(BridgeSecretRegistration reg)
@@ -369,7 +498,7 @@ namespace SpoilCheck.Bridge
 
         private static bool InvokeRegisterSecret(BridgeSecretRegistration r)
         {
-            return SafeCall(() => fnRegisterSecret(
+            bool ok = SafeCall(() => fnRegisterSecret(
                 r.Id,
                 (int)r.Category,
                 r.OwnerModPackageId,
@@ -389,6 +518,30 @@ namespace SpoilCheck.Bridge
                 r.ObservableAfterAction,
                 r.AllowMissedOpportunityLetter,
                 r.LinkedOptionIds), false);
+
+            if (ok && r.AttentiveCumulative && fnConfigureSecretAttentiveMode != null)
+            {
+                SafeCall(() => fnConfigureSecretAttentiveMode(r.Id, true), false);
+            }
+            return ok;
+        }
+
+        /// <summary>
+        /// Additive v1.1: registers a pure-visual rendering callback invoked during offscreen photography
+        /// so custom off-Thing Waylith shaders/meshes appear in Polaroids without executing MapComponentUpdate().
+        /// Safe no-op when Spoil Check is absent or v1.0.
+        /// </summary>
+        public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)
+        {
+            if (drawer == null) return;
+            EnsureBound();
+            if (status == BridgeStatus.NotYetInitialized)
+            {
+                queuedVisualDrawers.Add(new KeyValuePair<string, Action<Map, CellRect>>(modPackageId, drawer));
+                return;
+            }
+            if (!IsActive || fnRegisterPhotoVisualDrawer == null) return;
+            SafeCall(() => fnRegisterPhotoVisualDrawer(modPackageId, drawer));
         }
 
         public static bool RegisterOption(BridgeOptionRegistration opt)

@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using LudeonTK;
 using RimWorld;
+using RimWorld.Planet;
+using SpoilCheck.Api;
 using SpoilCheck.Core;
 using SpoilCheck.Guides;
 using SpoilCheck.Missed;
@@ -11,6 +15,7 @@ using SpoilCheck.Options;
 using SpoilCheck.Photo;
 using SpoilCheck.Profiles;
 using SpoilCheck.UI;
+using UnityEngine;
 using Verse;
 
 namespace SpoilCheck.QA
@@ -168,8 +173,7 @@ namespace SpoilCheck.QA
             rec.PhotoId = null;
 
             // Move camera far away so DirectObservation fails
-            Find.CameraDriver.JumpToCurrentMapLoc(new IntVec3(12, 0, 12));
-            Find.CameraDriver.SetRootSize(38f);
+            MoveCameraImmediateForQA(new IntVec3(12, 0, 12), 38f);
             IntVec3 remoteCell = new IntVec3(map.Size.x - 15, 0, map.Size.z - 15);
             if (map.fogGrid != null && map.fogGrid.IsFogged(remoteCell))
                 map.fogGrid.Unfog(remoteCell);
@@ -248,17 +252,22 @@ namespace SpoilCheck.QA
             rec.EncounteredInGame = false;
             rec.PhotoId = null;
 
+            IntVec3 watchCell = map.mapPawns.FreeColonistsSpawned.Count > 0
+                ? map.mapPawns.FreeColonistsSpawned[0].Position
+                : map.Center;
+            if (map.fogGrid != null && map.fogGrid.IsFogged(watchCell))
+                map.fogGrid.Unfog(watchCell);
+
             // Simulate capture failure -> discovery MUST still succeed cleanly with neutral placeholder fallback!
             WaylithPhotoCapture.DebugForceCaptureFailure = true;
             try
             {
-                Find.CameraDriver.JumpToCurrentMapLoc(map.Center);
-                Find.CameraDriver.SetRootSize(18f);
-                long h = ObservationManager.OpenOpportunity(sid, new OpportunityContext { Map = map, FocusCell = map.Center });
+                MoveCameraImmediateForQA(watchCell, 18f);
+                long h = ObservationManager.OpenOpportunity(sid, new OpportunityContext { Map = map, FocusCell = watchCell });
                 // For attentive secret, force instant check via glowing_cap or direct NotifyInstant on spore_burst
                 ObservationManager.CancelOpportunity(h);
 
-                var resFail = WaylithPhotoCapture.CaptureAtWorldPose(map, map.Center.ToVector3Shifted(), 6f);
+                var resFail = WaylithPhotoCapture.CaptureAtWorldPose(map, watchCell.ToVector3Shifted(), 6f);
                 Assert(results, !resFail.Success && string.IsNullOrEmpty(resFail.PhotoId), "Simulated capture failure returns safe non-throwing failure");
             }
             finally
@@ -274,9 +283,8 @@ namespace SpoilCheck.QA
             capRec.EncounteredInGame = false;
             capRec.PhotoId = null;
 
-            Find.CameraDriver.JumpToCurrentMapLoc(map.Center);
-            Find.CameraDriver.SetRootSize(16f);
-            long capHandle = ObservationManager.OpenOpportunity(capId, new OpportunityContext { Map = map, FocusCell = map.Center });
+            MoveCameraImmediateForQA(watchCell, 16f);
+            long capHandle = ObservationManager.OpenOpportunity(capId, new OpportunityContext { Map = map, FocusCell = watchCell });
             Assert(results, ObservationManager.CanRetakePhoto(capId, out long activeH) && activeH == capHandle,
                 "Retake allowed during open initial opportunity");
 
@@ -326,6 +334,318 @@ namespace SpoilCheck.QA
             }
 
             LogSummary("T6", results);
+        }
+
+        [DebugAction("SpoilCheck QA", "SC01-SC05: Run V1.0.1 Consolidation QA Suite", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void RunConsolidationV101Suite()
+        {
+            var results = new List<string>();
+            var map0 = Find.CurrentMap;
+            var profile = ProfileManager.LocalProfile;
+            var settings = SpoilCheckMod.Settings;
+
+            // --- SC-01: Zero MapComponentUpdate side effects + Recursion guard + Opt-in visual drawer ---
+            var probeComp = map0.components.FirstOrDefault(c => c != null && c.GetType().Name == "MapComponent_SideEffectProbe");
+            FieldInfo probeCountField = probeComp?.GetType().GetField("UpdateCallCount", BindingFlags.Public | BindingFlags.Instance);
+            Assert(results, probeComp != null && probeCountField != null, "SC-01: Instrumented MapComponent_SideEffectProbe present on Map_0");
+
+            // Position DemoAlpha glow cell at map center to also confirm opt-in visual drawer still works
+            var alphaComp = map0.components.FirstOrDefault(c => c != null && c.GetType().Name == "MapComponent_DemoAlpha");
+            alphaComp?.GetType().GetField("ActiveGlowCell")?.SetValue(alphaComp, map0.Center);
+
+            int probeBefore = probeComp != null ? (int)probeCountField.GetValue(probeComp) : -1;
+            var sc01Photo = WaylithPhotoCapture.CaptureAtWorldPose(map0, map0.Center.ToVector3Shifted(), 6f);
+            int probeAfter = probeComp != null ? (int)probeCountField.GetValue(probeComp) : -1;
+
+            Assert(results, sc01Photo.Success && !string.IsNullOrEmpty(sc01Photo.PhotoId), $"SC-01: Photo capture succeeded (photoId={sc01Photo.PhotoId})");
+            Assert(results, probeBefore == probeAfter, $"SC-01: Zero MapComponentUpdate side effects during capture (before={probeBefore}, after={probeAfter})");
+
+            // Recursion guard check
+            PhotoCaptureScope.IsCapturing = true;
+            PhotoCaptureResult recursiveRes;
+            try
+            {
+                recursiveRes = WaylithPhotoCapture.CaptureAtWorldPose(map0, map0.Center.ToVector3Shifted(), 6f);
+            }
+            finally
+            {
+                PhotoCaptureScope.IsCapturing = false;
+            }
+            Assert(results, !recursiveRes.Success && (recursiveRes.ErrorMessage?.Contains("Recursive") ?? false),
+                $"SC-01: Recursive capture cleanly blocked ({recursiveRes.ErrorMessage})");
+
+            // --- SC-03: Constantly-false CustomPredicate must NEVER emit missed-opportunity letter ---
+            string sc03Id = "qa.sc03.const_false_pred";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = sc03Id,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = "spoilcheck.mod",
+                FallbackTitle = "QA SC03 Predicate Secret",
+                FallbackHint = "QA hint",
+                FallbackReveal = "QA reveal",
+                ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation | ObservationFlags.CustomPredicate,
+                CombineMode = ConditionCombineMode.AllOf,
+                ObservationLevel = ObservationLevel.Normal,
+                AllowMissedOpportunityLetter = true
+            });
+
+            IntVec3 remoteCell = new IntVec3(map0.Size.x - 15, 0, map0.Size.z - 15);
+            if (map0.fogGrid != null && map0.fogGrid.IsFogged(remoteCell))
+                map0.fogGrid.Unfog(remoteCell);
+            MoveCameraImmediateForQA(new IntVec3(12, 0, 12), 38f);
+
+            float origGlobalCd = settings.MissedGlobalCooldownHours;
+            float origSecretCd = settings.MissedPerSecretCooldownDays;
+            settings.MissedGlobalCooldownHours = 0f;
+            settings.MissedPerSecretCooldownDays = 0f;
+
+            try
+            {
+                MissedOpportunityService.ResetRuntimeState();
+                int beforeFalsePredLetters = Find.LetterStack.LettersListForReading.Count;
+                long hFalse = ObservationManager.OpenOpportunity(sc03Id, new OpportunityContext
+                {
+                    Map = map0,
+                    FocusCell = remoteCell,
+                    CustomPredicate = () => false
+                });
+                ObservationManager.StepActiveOpportunitiesForQA(0.5f);
+                ObservationManager.CloseOpportunity(hFalse);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == beforeFalsePredLetters,
+                    "SC-03: Constantly-false CustomPredicate (unmet non-visual prerequisite) emitted ZERO missed letters");
+
+                // Contrast: when CustomPredicate IS true and only observation failed -> MUST emit 1 missed letter
+                long hTrue = ObservationManager.OpenOpportunity(sc03Id, new OpportunityContext
+                {
+                    Map = map0,
+                    FocusCell = remoteCell,
+                    CustomPredicate = () => true
+                });
+                ObservationManager.CloseOpportunity(hTrue);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == beforeFalsePredLetters + 1,
+                    "SC-03: Satisfied non-visual prerequisite with missed observation emitted 1 missed letter");
+
+                // --- SC-05: Simultaneous opportunities — explicit flush after closing h1 while h2 remains open ---
+                string simId = "qa.sc05.simultaneous_flush";
+                SecretRegistry.RegisterSecret(new SecretDefinition
+                {
+                    Id = simId,
+                    Category = SecretCategory.Discovery,
+                    OwnerModPackageId = "spoilcheck.mod",
+                    FallbackTitle = "QA SC05 Simultaneous",
+                    FallbackHint = "QA hint",
+                    FallbackReveal = "QA reveal",
+                    ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation,
+                    CombineMode = ConditionCombineMode.AllOf,
+                    ObservationLevel = ObservationLevel.Normal,
+                    AllowMissedOpportunityLetter = true
+                });
+
+                MissedOpportunityService.ResetRuntimeState();
+                int beforeSimLetters = Find.LetterStack.LettersListForReading.Count;
+                long sh1 = ObservationManager.OpenOpportunity(simId, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                long sh2 = ObservationManager.OpenOpportunity(simId, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                ObservationManager.CloseOpportunity(sh1);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == beforeSimLetters,
+                    "SC-05: After closing 1st simultaneous opportunity + explicit queue flush, ZERO premature missed letters while 2nd remains open");
+                ObservationManager.CloseOpportunity(sh2);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == beforeSimLetters + 1,
+                    "SC-05: After closing final 2nd simultaneous opportunity + flush, 1 missed letter emitted");
+            }
+            finally
+            {
+                settings.MissedGlobalCooldownHours = origGlobalCd;
+                settings.MissedPerSecretCooldownDays = origSecretCd;
+            }
+
+            // --- SC-04: Continuous Attentive reset on pan/zoom-out, suspend (preserve) on open menu, AND cumulative opt-in ---
+            string attContId = "qa.sc04.attentive_continuous";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = attContId,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = "spoilcheck.mod",
+                FallbackTitle = "QA SC04 Attentive Continuous",
+                FallbackHint = "QA hint",
+                FallbackReveal = "QA reveal",
+                ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation,
+                CombineMode = ConditionCombineMode.AllOf,
+                ObservationLevel = ObservationLevel.Attentive,
+                AttentiveDurationSeconds = 2.0f,
+                AttentiveCumulative = false,
+                AllowMissedOpportunityLetter = false
+            });
+
+            IntVec3 watchCell = map0.mapPawns.FreeColonistsSpawned.Count > 0
+                ? map0.mapPawns.FreeColonistsSpawned[0].Position
+                : map0.Center;
+            if (map0.fogGrid != null && map0.fogGrid.IsFogged(watchCell))
+                map0.fogGrid.Unfog(watchCell);
+
+            MoveCameraImmediateForQA(watchCell, 18f);
+            long hCont = ObservationManager.OpenOpportunity(attContId, new OpportunityContext { Map = map0, FocusCell = watchCell });
+            ObservationManager.StepActiveOpportunitiesForQA(1.2f);
+            float t1 = ObservationManager.GetOpportunityAttentiveSeconds(hCont);
+            Assert(results, t1 >= 1.15f && t1 < 2.0f,
+                $"SC-04: Continuous attentive accumulated {t1:0.00}s while watching");
+
+            // Zoom out past Normal threshold -> MUST reset to 0!
+            MoveCameraImmediateForQA(watchCell, 48f);
+            ObservationManager.StepActiveOpportunitiesForQA(0.2f);
+            float tAfterZoomOut = ObservationManager.GetOpportunityAttentiveSeconds(hCont);
+            Assert(results, tAfterZoomOut == 0f, $"SC-04: Continuous attentive reset to 0 on zoom-out (got {tAfterZoomOut:0.00}s)");
+
+            // Resume watching for 1.2s, then open a menu -> MUST suspend WITHOUT resetting!
+            MoveCameraImmediateForQA(watchCell, 18f);
+            ObservationManager.StepActiveOpportunitiesForQA(1.2f);
+            var menuDlg = new Dialog_MessageBox("SC-04 Menu Suspension Probe");
+            Find.WindowStack.Add(menuDlg);
+            ObservationManager.StepActiveOpportunitiesForQA(0.6f);
+            float tDuringMenu = ObservationManager.GetOpportunityAttentiveSeconds(hCont);
+            Assert(results, Mathf.Abs(tDuringMenu - 1.2f) < 0.05f && profile.GetDisplayState(attContId) == SecretDisplayState.Hidden,
+                $"SC-04: Open menu suspended timer without resetting ({tDuringMenu:0.00}s)");
+
+            // Close menu -> resume watching for 0.9s -> reaches 2.1s -> MUST validate!
+            menuDlg.Close(doCloseSound: false);
+            ObservationManager.StepActiveOpportunitiesForQA(0.9f);
+            Assert(results, profile.GetDisplayState(attContId) == SecretDisplayState.Discovered,
+                "SC-04: Continuous attentive completed discovery after menu closed and observation resumed");
+            ObservationManager.CancelOpportunity(hCont);
+
+            // Opt-in cumulative attentive mode via ABI v1.1
+            string attCumId = "qa.sc04.attentive_cumulative";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = attCumId,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = "spoilcheck.mod",
+                FallbackTitle = "QA SC04 Attentive Cumulative",
+                FallbackHint = "QA hint",
+                FallbackReveal = "QA reveal",
+                ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation,
+                CombineMode = ConditionCombineMode.AllOf,
+                ObservationLevel = ObservationLevel.Attentive,
+                AttentiveDurationSeconds = 2.0f,
+                AttentiveCumulative = false,
+                AllowMissedOpportunityLetter = false
+            });
+            bool configuredCum = SpoilCheckAbiV1.ConfigureSecretAttentiveMode(attCumId, true);
+            Assert(results, configuredCum, "SC-04: ABI v1.1 ConfigureSecretAttentiveMode(true) succeeded");
+
+            MoveCameraImmediateForQA(watchCell, 18f);
+            long hCum = ObservationManager.OpenOpportunity(attCumId, new OpportunityContext { Map = map0, FocusCell = watchCell });
+            ObservationManager.StepActiveOpportunitiesForQA(1.0f);
+            // Pan away -> cumulative mode MUST preserve ~1.0s!
+            MoveCameraImmediateForQA(new IntVec3(12, 0, 12), 18f);
+            ObservationManager.StepActiveOpportunitiesForQA(0.3f);
+            float tCumPreserved = ObservationManager.GetOpportunityAttentiveSeconds(hCum);
+            Assert(results, Mathf.Abs(tCumPreserved - 1.0f) < 0.05f, $"SC-04: Cumulative attentive preserved progress after panning away ({tCumPreserved:0.00}s)");
+
+            // Pan back -> 1.1s more -> discovers at cumulative 2.1s!
+            MoveCameraImmediateForQA(watchCell, 18f);
+            ObservationManager.StepActiveOpportunitiesForQA(1.1f);
+            Assert(results, profile.GetDisplayState(attCumId) == SecretDisplayState.Discovered,
+                "SC-04: Cumulative attentive completed discovery after returning to scene");
+            ObservationManager.CancelOpportunity(hCum);
+
+            // --- SC-05: EnablePhotoCapture = false respected by CaptureAtWorldPose & Manual Viewfinder ---
+            string vfSecretId = "qa.sc05.viewfinder_test";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = vfSecretId,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = "spoilcheck.mod",
+                FallbackTitle = "QA SC05 Viewfinder",
+                FallbackHint = "QA hint",
+                FallbackReveal = "QA reveal",
+                ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation,
+                CombineMode = ConditionCombineMode.AllOf,
+                ObservationLevel = ObservationLevel.Normal,
+                AllowMissedOpportunityLetter = false
+            });
+            Find.CameraDriver.JumpToCurrentMapLoc(map0.Center);
+            Find.CameraDriver.SetRootSize(16f);
+            long vfHandle = ObservationManager.OpenOpportunity(vfSecretId, new OpportunityContext { Map = map0, FocusCell = map0.Center });
+
+            bool origEnablePhoto = settings.EnablePhotoCapture;
+            settings.EnablePhotoCapture = false;
+            try
+            {
+                var disabledPoseRes = WaylithPhotoCapture.CaptureAtWorldPose(map0, map0.Center.ToVector3Shifted(), 6f);
+                Assert(results, !disabledPoseRes.Success, $"SC-05: CaptureAtWorldPose respects EnablePhotoCapture=false ({disabledPoseRes.ErrorMessage})");
+                WaylithPhotoCapture.OpenManualViewfinder(vfSecretId, vfHandle);
+                Assert(results, !WaylithPhotoCapture.IsViewfinderOpen, "SC-05: OpenManualViewfinder refused when EnablePhotoCapture=false");
+            }
+            finally
+            {
+                settings.EnablePhotoCapture = origEnablePhoto;
+            }
+
+            // --- SC-05: Second active map offscreen capture + Viewfinder map-change closure ---
+            Map map1 = null;
+            MapParent tempParent = null;
+            try
+            {
+                if (TileFinder.TryFindNewSiteTile(out PlanetTile secondTile, 2, 12))
+                {
+                    tempParent = (MapParent)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Camp);
+                    tempParent.Tile = secondTile;
+                    tempParent.SetFaction(Faction.OfPlayer);
+                    Find.WorldObjects.Add(tempParent);
+                    map1 = MapGenerator.GenerateMap(new IntVec3(75, 1, 75), tempParent, tempParent.MapGeneratorDef);
+                }
+
+                Assert(results, map1 != null && Find.CurrentMap == map0, "SC-05: Second active map (Map_1) generated while player camera remains on Map_0");
+
+                if (map1 != null)
+                {
+                    // Capture offscreen photo of Map_1 while player is STILL on Map_0!
+                    var map1Res = WaylithPhotoCapture.CaptureAtWorldPose(map1, map1.Center.ToVector3Shifted(), 7f);
+                    string map1Path = map1Res.Success ? PhotoStorage.GetFullPath(map1Res.PhotoId) : null;
+                    long map1FileBytes = !string.IsNullOrEmpty(map1Path) && File.Exists(map1Path) ? new FileInfo(map1Path).Length : 0;
+                    Assert(results, map1Res.Success && map1FileBytes > 10000 && Find.CurrentMap == map0,
+                        $"SC-05: Second-map offscreen capture succeeded while staying on Map_0 (photoId={map1Res.PhotoId}, bytes={map1FileBytes})");
+
+                    // Open manual viewfinder on Map_0, then switch CurrentMap to Map_1 -> viewfinder MUST auto-close!
+                    WaylithPhotoCapture.OpenManualViewfinder(vfSecretId, vfHandle);
+                    Assert(results, WaylithPhotoCapture.IsViewfinderOpen, "SC-05: Manual viewfinder opened cleanly on Map_0");
+                    Current.Game.CurrentMap = map1;
+                    bool stillValid = WaylithPhotoCapture.ValidateViewfinderStillValid(out string vfReason);
+                    Assert(results, !stillValid && !WaylithPhotoCapture.IsViewfinderOpen && vfReason == "SpoilCheck_Viewfinder_WrongMap",
+                        $"SC-05: Viewfinder auto-closed cleanly on map switch (reason={vfReason})");
+                    Current.Game.CurrentMap = map0;
+                }
+            }
+            finally
+            {
+                ObservationManager.CancelOpportunity(vfHandle);
+                Current.Game.CurrentMap = map0;
+                if (map1 != null)
+                {
+                    Current.Game.DeinitAndRemoveMap(map1, notifyPlayer: false);
+                }
+                if (tempParent != null && !tempParent.Destroyed)
+                {
+                    Find.WorldObjects.Remove(tempParent);
+                }
+            }
+
+            LogSummary("V1.0.1-CONSOLIDATION", results);
+        }
+
+        private static void MoveCameraImmediateForQA(IntVec3 cell, float rootSize)
+        {
+            var driver = Find.CameraDriver;
+            if (driver == null) return;
+            driver.SetRootPosAndSize(cell.ToVector3Shifted(), rootSize);
+            // lastViewRectGetFrame is a private static field on CameraDriver in RimWorld 1.7
+            typeof(CameraDriver).GetField("lastViewRectGetFrame", BindingFlags.Static | BindingFlags.NonPublic)?.SetValue(null, -1);
+            _ = driver.CurrentViewRect;
         }
 
         private static void ForceFlushMissedForQA()

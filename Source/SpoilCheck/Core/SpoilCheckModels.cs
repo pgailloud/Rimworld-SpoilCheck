@@ -79,6 +79,7 @@ namespace SpoilCheck.Core
         public ConditionCombineMode CombineMode = ConditionCombineMode.AllOf;
         public ObservationLevel ObservationLevel = ObservationLevel.Normal;
         public float AttentiveDurationSeconds = 1.5f;
+        public bool AttentiveCumulative = false;
         public bool ObservableAfterAction = false;
         public bool AllowMissedOpportunityLetter = true;
         public List<string> LinkedOptionIds = new List<string>();
@@ -375,6 +376,7 @@ namespace SpoilCheck.Core
         public Map FixedEventMap;
         public float AttentiveAccumulatedSeconds;
         public bool WasEverObserved;
+        public bool WasEverEligibleForMissedLetter;
         public bool WasValidatedThisOpportunity;
         public bool IsInitialDiscoveryOpportunity;
         public bool IsCancelled;

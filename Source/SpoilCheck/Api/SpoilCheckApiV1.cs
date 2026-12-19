@@ -15,11 +15,30 @@ namespace SpoilCheck.Api
     public static class SpoilCheckApiV1
     {
         public const int ApiMajorVersion = 1;
-        public const int ApiMinorVersion = 0;
+        public const int ApiMinorVersion = 1;
 
         public static bool IsReady => SpoilCheckMod.IsInitialized;
 
         public static bool RegisterSecret(SecretDefinition definition) => SecretRegistry.RegisterSecret(definition);
+
+        /// <summary>
+        /// Additive API v1.1: configures whether an Attentive secret accumulates time across interruptions
+        /// (true) or requires continuous uninterrupted observation (false, default).
+        /// </summary>
+        public static bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)
+        {
+            var def = SecretRegistry.TryGetSecret(secretId);
+            if (def == null) return false;
+            def.AttentiveCumulative = cumulative;
+            return true;
+        }
+
+        /// <summary>
+        /// Additive API v1.1: registers a pure-visual rendering callback invoked during offscreen photography
+        /// so custom off-Thing shaders/meshes appear in Polaroids without executing MapComponentUpdate() gameplay logic.
+        /// </summary>
+        public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) =>
+            Photo.WaylithPhotoCapture.RegisterPhotoVisualDrawer(modPackageId, drawer);
 
         public static bool RegisterOption(SecretOptionDefinition option) => SecretRegistry.RegisterOption(option);
 

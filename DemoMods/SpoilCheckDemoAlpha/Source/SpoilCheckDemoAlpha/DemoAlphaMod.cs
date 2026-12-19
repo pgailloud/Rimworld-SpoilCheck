@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using LudeonTK;
 using RimWorld;
 using SpoilCheck.Bridge;
@@ -51,6 +53,9 @@ namespace SpoilCheckDemoAlpha
         private static void RegisterWithSpoilCheck()
         {
             SpoilCheckManifestGenerated.RegisterAll();
+            // SC-01: Opt-in pure-visual drawer for DemoAlpha's emerald Waylith glow ring
+            // (never triggers MapComponentUpdate() gameplay logic during photo capture!)
+            SpoilCheckBridge.RegisterPhotoVisualDrawer(ModPkgId, MapComponent_DemoAlpha.DrawVisualsForPhoto);
         }
 
         public override string SettingsCategory() => "Spoil Check Demo Alpha";
@@ -92,14 +97,28 @@ namespace SpoilCheckDemoAlpha
 
         public override void MapComponentUpdate()
         {
+            DrawGlowMeshIfActive();
+        }
+
+        private void DrawGlowMeshIfActive()
+        {
             if (!ActiveGlowCell.IsValid || !ActiveGlowCell.InBounds(map))
                 return;
 
-            // Draw a bright cyan/emerald Waylith shader ring (MetaOverlay / MoteGlow) at the scene
+            // Draw a bright cyan/emerald Waylith shader ring (MoteGlow) at the scene
             glowMat ??= MaterialPool.MatFrom("Things/Mote/PowerBeam", ShaderDatabase.MoteGlow, new Color(0.25f, 0.95f, 0.85f, 0.85f));
             Vector3 pos = ActiveGlowCell.ToVector3ShiftedWithAltitude(AltitudeLayer.MoteOverhead);
             Matrix4x4 matrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(3.2f, 1f, 3.2f));
             Graphics.DrawMesh(MeshPool.plane10, matrix, glowMat, 0);
+        }
+
+        public static void DrawVisualsForPhoto(Map targetMap, CellRect captureRect)
+        {
+            var comp = targetMap?.GetComponent<MapComponent_DemoAlpha>();
+            if (comp != null && comp.ActiveGlowCell.IsValid && captureRect.Contains(comp.ActiveGlowCell))
+            {
+                comp.DrawGlowMeshIfActive();
+            }
         }
 
         public override void FinalizeInit()
@@ -122,6 +141,35 @@ namespace SpoilCheckDemoAlpha
             base.ExposeData();
             Scribe_Values.Look(ref ActiveGlowCell, "activeGlowCell", IntVec3.Invalid);
         }
+    }
+
+    /// <summary>
+    /// SC-01 instrumented probe MapComponent: simulates an unrelated third-party mod component
+    /// that performs state mutations in MapComponentUpdate(). Spoil Check photography MUST NEVER
+    /// invoke MapComponentUpdate() on this component (delta during capture must be strictly 0).
+    /// </summary>
+    public sealed class MapComponent_SideEffectProbe : MapComponent
+    {
+        public int UpdateCallCount;
+
+        public MapComponent_SideEffectProbe(Map map) : base(map) { }
+
+        public override void MapComponentUpdate()
+        {
+            UpdateCallCount++;
+        }
+    }
+
+    internal static class MockIncompatibleAbiV2
+    {
+        public static int GetApiMajorVersion() => 2;
+        public static int GetApiMinorVersion() => 0;
+        public static bool IsReady() => true;
+    }
+
+    internal static class MockMissingHandshakeAbi
+    {
+        public static int GetApiMajorVersion() => 1;
     }
 
     public static class DemoAlphaDebugActions
@@ -197,6 +245,38 @@ namespace SpoilCheckDemoAlpha
         public static void LogEffectiveOptions()
         {
             Log.Message($"[DemoAlpha] EffectiveSporePotencyPct={DemoAlphaMod.EffectiveSporePotencyPct:0.#} EffectiveHarmonicBloom={DemoAlphaMod.EffectiveHarmonicBloom} BridgeStatus={SpoilCheckBridge.Status}");
+        }
+
+        [DebugAction("SpoilCheck Demo Alpha", "6. Benchmark 100k Bridge Calls (SC-02)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void BenchmarkBridge100k()
+        {
+            const int iterations = 100000;
+            // Warm up 1 call so initial status is resolved
+            var initialStatus = SpoilCheckBridge.Status;
+            int scansBefore = SpoilCheckBridge.AssemblyScanCount;
+
+            var sw = Stopwatch.StartNew();
+            float sink = 0f;
+            for (int i = 0; i < iterations; i++)
+            {
+                if (SpoilCheckBridge.IsActive)
+                    sink += 0.001f;
+                sink += SpoilCheckBridge.GetEffectiveFloat(DemoAlphaMod.OptionPotencyPct, 15f, 15f);
+            }
+            sw.Stop();
+
+            int scansAfter = SpoilCheckBridge.AssemblyScanCount;
+            int extraScans = scansAfter - scansBefore;
+            Log.Message($"[DemoAlpha.SC02] {iterations} consecutive calls (Status={initialStatus}): elapsed={sw.Elapsed.TotalMilliseconds:0.00} ms, assemblyScansBefore={scansBefore}, assemblyScansAfter={scansAfter}, extraScans={extraScans}, sink={sink:0.#}");
+        }
+
+        [DebugAction("SpoilCheck Demo Alpha", "7. Probe Incompatible Major Version (SC-05)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void ProbeIncompatibleVersion()
+        {
+            var s2 = SpoilCheckBridge.ProbeAbiTypeCompatibility(typeof(MockIncompatibleAbiV2), out string diag2);
+            var sMissing = SpoilCheckBridge.ProbeAbiTypeCompatibility(typeof(MockMissingHandshakeAbi), out string diagM);
+            bool pass = s2 == BridgeStatus.IncompatibleVersion && sMissing == BridgeStatus.IncompatibleVersion;
+            Log.Message($"[DemoAlpha.SC05] Incompatible ABI probe: {(pass ? "PASS" : "FAIL")} | Major=2 -> {s2} ({diag2}) | MissingHandshake -> {sMissing} ({diagM})");
         }
     }
 }

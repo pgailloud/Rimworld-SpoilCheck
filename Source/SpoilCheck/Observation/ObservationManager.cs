@@ -40,6 +40,45 @@ namespace SpoilCheck.Observation
             return handle > 0 && activeByHandle.TryGetValue(handle, out var opp) && !opp.IsClosed && !opp.IsCancelled;
         }
 
+        public static Map GetOpportunityMap(long handle)
+        {
+            if (handle > 0 && activeByHandle.TryGetValue(handle, out var opp) && !opp.IsClosed && !opp.IsCancelled)
+                return opp.Context?.ResolveMap() ?? opp.FixedEventMap;
+            return null;
+        }
+
+        public static float GetOpportunityAttentiveSeconds(long handle)
+        {
+            if (handle > 0 && activeByHandle.TryGetValue(handle, out var opp))
+                return opp.AttentiveAccumulatedSeconds;
+            return 0f;
+        }
+
+        internal static void StepActiveOpportunitiesForQA(float dtSeconds)
+        {
+            if (!ProfileManager.HasLocalGame || activeList.Count == 0)
+                return;
+            var profile = ProfileManager.LocalProfile;
+            if (profile == null)
+                return;
+
+            for (int i = activeList.Count - 1; i >= 0; i--)
+            {
+                if (i >= activeList.Count)
+                    continue;
+                var opp = activeList[i];
+                if (opp == null || opp.IsClosed || opp.IsCancelled || opp.WasValidatedThisOpportunity)
+                    continue;
+                var def = SecretRegistry.TryGetSecret(opp.SecretId);
+                if (def == null || !SecretRegistry.IsSecretAvailable(def))
+                    continue;
+                if (EvaluateOpportunityNow(def, opp, dtSeconds, isInstant: false))
+                {
+                    TriggerDiscoveryOrSpoiledEncounter(def, profile, opp, isInstant: false);
+                }
+            }
+        }
+
         public static bool CanRetakePhoto(string secretId, out long activeInitialHandle)
         {
             activeInitialHandle = 0;
@@ -272,55 +311,71 @@ namespace SpoilCheck.Observation
             Map map = ctx?.ResolveMap();
             IntVec3 focusCell = ctx?.ResolveFocusCell() ?? IntVec3.Invalid;
 
-            // Fog-of-war hard gate when UnfoggedZone is requested
-            bool unfogged = true;
-            if ((flags & ObservationFlags.UnfoggedZone) != 0)
+            bool hasUnfoggedReq = (flags & ObservationFlags.UnfoggedZone) != 0;
+            bool hasColonistReq = (flags & ObservationFlags.ColonistInvolved) != 0;
+            bool hasWitnessReq = (flags & ObservationFlags.ColonyWitness) != 0;
+            bool hasDirectReq = (flags & ObservationFlags.DirectObservation) != 0;
+            bool hasInspectReq = (flags & ObservationFlags.Inspection) != 0;
+            bool hasCustomReq = (flags & ObservationFlags.CustomPredicate) != 0;
+            bool hasVisualReq = hasDirectReq || hasInspectReq;
+
+            bool cellValidAndUnfogged = map != null && focusCell.IsValid && focusCell.InBounds(map) &&
+                                        (map.fogGrid == null || !map.fogGrid.IsFogged(focusCell));
+            bool unfogged = !hasUnfoggedReq || cellValidAndUnfogged;
+
+            bool colonistOk = hasColonistReq && CheckColonistInvolved(ctx);
+            bool witnessOk = hasWitnessReq && CheckColonyWitness(map, focusCell);
+            bool customOk = hasCustomReq && EvaluateCustomPredicateIsolated(def, opp);
+
+            // SC-03: Determine whether ALL non-visual prerequisites are satisfied right now,
+            // meaning the secret is genuinely discoverable if the player observes it.
+            bool nonVisualPrerequisitesMet;
+            if (def.CombineMode == ConditionCombineMode.AllOf)
             {
-                unfogged = map != null && focusCell.IsValid && focusCell.InBounds(map) &&
-                           (map.fogGrid == null || !map.fogGrid.IsFogged(focusCell));
-                if (!unfogged && def.CombineMode == ConditionCombineMode.AllOf)
-                    return false;
+                nonVisualPrerequisitesMet =
+                    unfogged &&
+                    (!hasColonistReq || colonistOk) &&
+                    (!hasWitnessReq || witnessOk) &&
+                    (!hasCustomReq || customOk);
+            }
+            else
+            {
+                // In AnyOf mode, the secret is observable-discoverable as long as it has a visual path
+                // and the target cell is unfogged (not hidden by fog of war).
+                nonVisualPrerequisitesMet = hasVisualReq && cellValidAndUnfogged;
             }
 
-            var results = new List<bool>(6);
-            if ((flags & ObservationFlags.Systematic) != 0)
-                results.Add(true);
-            if ((flags & ObservationFlags.UnfoggedZone) != 0)
-                results.Add(unfogged);
-            if ((flags & ObservationFlags.ColonistInvolved) != 0)
-                results.Add(CheckColonistInvolved(ctx));
-            if ((flags & ObservationFlags.ColonyWitness) != 0)
-                results.Add(CheckColonyWitness(map, focusCell));
-            if ((flags & ObservationFlags.DirectObservation) != 0)
-                results.Add(CheckDirectObservation(def, opp, map, focusCell, deltaRealtimeSeconds, isInstant));
-            if ((flags & ObservationFlags.Inspection) != 0)
-                results.Add(CheckInspection(map, ctx));
-            if ((flags & ObservationFlags.CustomPredicate) != 0)
-                results.Add(EvaluateCustomPredicateIsolated(def, opp));
-
-            if (results.Count == 0)
-                return true;
-
-            if (def.CombineMode == ConditionCombineMode.AnyOf)
+            if (hasVisualReq && nonVisualPrerequisitesMet && cellValidAndUnfogged)
             {
-                // Even in AnyOf, if UnfoggedZone is required alongside other conditions, never discover through fog unless ColonistInvolved
-                for (int i = 0; i < results.Count; i++)
-                {
-                    if (results[i])
-                    {
-                        if ((flags & ObservationFlags.UnfoggedZone) != 0 && !unfogged && !CheckColonistInvolved(ctx))
-                            continue;
-                        return true;
-                    }
-                }
+                opp.WasEverEligibleForMissedLetter = true;
+            }
+
+            // SC-04: If AllOf non-visual prerequisites are not met, reset continuous attentive progress
+            // (do not let stale progress carry over from before prerequisites were met).
+            if (def.CombineMode == ConditionCombineMode.AllOf && !nonVisualPrerequisitesMet)
+            {
+                if (def.ObservationLevel == ObservationLevel.Attentive && !def.AttentiveCumulative)
+                    opp.AttentiveAccumulatedSeconds = 0f;
                 return false;
             }
 
-            for (int i = 0; i < results.Count; i++)
+            bool directOk = hasDirectReq && CheckDirectObservation(def, opp, map, focusCell, deltaRealtimeSeconds, isInstant);
+            bool inspectOk = hasInspectReq && CheckInspection(map, ctx);
+
+            if (def.CombineMode == ConditionCombineMode.AnyOf)
             {
-                if (!results[i])
-                    return false;
+                if (hasColonistReq && colonistOk) return true;
+                if (hasWitnessReq && witnessOk && (!hasUnfoggedReq || unfogged)) return true;
+                if (hasCustomReq && customOk && (!hasUnfoggedReq || unfogged)) return true;
+                if (hasDirectReq && directOk) return true;
+                if (hasInspectReq && inspectOk) return true;
+                if (hasUnfoggedReq && !hasColonistReq && !hasWitnessReq && !hasCustomReq && !hasDirectReq && !hasInspectReq && unfogged) return true;
+                return false;
             }
+
+            // AllOf: non-visual prerequisites already verified true above; now verify visual flags
+            if (hasDirectReq && !directOk) return false;
+            if (hasInspectReq && !inspectOk) return false;
             return true;
         }
 
@@ -372,14 +427,21 @@ namespace SpoilCheck.Observation
 
         private static bool CheckDirectObservation(SecretDefinition def, ActiveOpportunity opp, Map map, IntVec3 focusCell, float dt, bool isInstant)
         {
-            if (map == null || map != Find.CurrentMap || !focusCell.IsValid)
-                return false;
-
+            // SC-04: Opening a menu suspends the attentive timer WITHOUT resetting accumulated progress!
             if (IsSceneObscuredByMenu())
                 return false;
 
-            if (map.fogGrid != null && map.fogGrid.IsFogged(focusCell))
+            if (map == null || map != Find.CurrentMap || !focusCell.IsValid)
+            {
+                ResetAttentiveIfContinuous(def, opp);
                 return false;
+            }
+
+            if (map.fogGrid != null && map.fogGrid.IsFogged(focusCell))
+            {
+                ResetAttentiveIfContinuous(def, opp);
+                return false;
+            }
 
             if (def.ObservationLevel == ObservationLevel.Inspection)
                 return CheckInspection(map, opp.Context);
@@ -404,7 +466,10 @@ namespace SpoilCheck.Observation
             }
 
             if (!inView)
+            {
+                ResetAttentiveIfContinuous(def, opp);
                 return false;
+            }
 
             float rootSize = driver.RootSize;
             CameraZoomRange zoom = driver.CurrentZoom;
@@ -440,11 +505,19 @@ namespace SpoilCheck.Observation
                         opp.AttentiveAccumulatedSeconds += dt;
                         return opp.AttentiveAccumulatedSeconds >= Mathf.Max(0.1f, def.AttentiveDurationSeconds);
                     }
+                    // Zoomed out too far -> reset timer if continuous (default), preserve if cumulative
+                    ResetAttentiveIfContinuous(def, opp);
                     return false;
 
                 default:
                     return false;
             }
+        }
+
+        private static void ResetAttentiveIfContinuous(SecretDefinition def, ActiveOpportunity opp)
+        {
+            if (def.ObservationLevel == ObservationLevel.Attentive && !def.AttentiveCumulative)
+                opp.AttentiveAccumulatedSeconds = 0f;
         }
 
         private static bool EvaluateCustomPredicateIsolated(SecretDefinition def, ActiveOpportunity opp)

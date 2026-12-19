@@ -302,6 +302,26 @@ namespace SpoilCheck.Api
             };
         }
 
+        // Additive ABI v1.1 entry points (strictly backwards-compatible with v1.0 bridges)
+        public static bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)
+        {
+            try { return SpoilCheckApiV1.ConfigureSecretAttentiveMode(secretId, cumulative); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ConfigureSecretAttentiveMode('{secretId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)
+        {
+            try { Photo.WaylithPhotoCapture.RegisterPhotoVisualDrawer(modPackageId, drawer); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in RegisterPhotoVisualDrawer('{modPackageId}'): {ex}");
+            }
+        }
+
         private static OpportunityContext BuildContext(
             Map map,
             IntVec3 focusCell,

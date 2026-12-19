@@ -50,6 +50,11 @@ namespace SpoilCheck.Missed
             if (!isObservable)
                 return;
 
+            // SC-03: Only emit a missed-opportunity letter if non-visual prerequisites were genuinely satisfied
+            // (so the player actually could have discovered it by observing).
+            if (!opp.WasEverEligibleForMissedLetter)
+                return;
+
             var comp = ProfileManager.LocalGameComponent;
             var profile = ProfileManager.LocalProfile;
             if (comp == null || profile == null)

@@ -79,6 +79,8 @@
   <SpoilCheck_Viewfinder_Updated>Photo de première découverte mise à jour.</SpoilCheck_Viewfinder_Updated>
   <SpoilCheck_Viewfinder_Failed>Capture impossible ; la photo précédente a été conservée.</SpoilCheck_Viewfinder_Failed>
   <SpoilCheck_Viewfinder_Expired>L'occasion initiale est terminée ; la photo est désormais définitive.</SpoilCheck_Viewfinder_Expired>
+  <SpoilCheck_Viewfinder_WrongMap>Vous avez quitté la carte de la découverte ; le viseur manuel a été fermé.</SpoilCheck_Viewfinder_WrongMap>
+  <SpoilCheck_Viewfinder_CaptureDisabled>La capture photographique est désactivée dans les paramètres de Spoil Check.</SpoilCheck_Viewfinder_CaptureDisabled>
 
   <!-- Occasions manquées -->
   <SpoilCheck_Letter_MissedLabel>Quelque chose vous a échappé...</SpoilCheck_Letter_MissedLabel>

@@ -58,14 +58,57 @@ namespace SpoilCheck.Photo
         public static bool IsViewfinderOpen { get; private set; }
         private static string viewfinderSecretId;
         private static long viewfinderOpportunityHandle;
+        private static Map viewfinderMap;
+
+        // Opt-in pure-visual drawers registered by mods that draw custom off-Thing Waylith shaders/meshes.
+        // Never invokes arbitrary MapComponentUpdate() gameplay logic!
+        private sealed class RegisteredVisualDrawer
+        {
+            public string ModPackageId;
+            public Action<Map, CellRect> Drawer;
+            public int ErrorCount;
+            public bool Disabled;
+        }
+
+        private static readonly List<RegisteredVisualDrawer> visualDrawers = new List<RegisteredVisualDrawer>();
+
+        public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)
+        {
+            if (drawer == null)
+                return;
+            for (int i = 0; i < visualDrawers.Count; i++)
+            {
+                if (visualDrawers[i].Drawer == drawer)
+                    return;
+            }
+            visualDrawers.Add(new RegisteredVisualDrawer
+            {
+                ModPackageId = modPackageId ?? "unknown",
+                Drawer = drawer
+            });
+        }
 
         public static void OpenManualViewfinder(string secretId, long initialOpportunityHandle)
         {
+            if (SpoilCheckMod.Settings != null && !SpoilCheckMod.Settings.EnablePhotoCapture)
+            {
+                Messages.Message("SpoilCheck_Viewfinder_CaptureDisabled".Translate().Resolve(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+
             if (string.IsNullOrEmpty(secretId) || !Observation.ObservationManager.IsOpportunityOpen(initialOpportunityHandle))
                 return;
 
+            Map oppMap = Observation.ObservationManager.GetOpportunityMap(initialOpportunityHandle);
+            if (oppMap != null && Find.CurrentMap != oppMap)
+            {
+                Messages.Message("SpoilCheck_Viewfinder_WrongMap".Translate().Resolve(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+
             viewfinderSecretId = secretId;
             viewfinderOpportunityHandle = initialOpportunityHandle;
+            viewfinderMap = oppMap ?? Find.CurrentMap;
             IsViewfinderOpen = true;
             Find.MainTabsRoot?.EscapeCurrentTab(playSound: false);
         }
@@ -75,6 +118,38 @@ namespace SpoilCheck.Photo
             IsViewfinderOpen = false;
             viewfinderSecretId = null;
             viewfinderOpportunityHandle = 0;
+            viewfinderMap = null;
+        }
+
+        public static bool ValidateViewfinderStillValid(out string closeReasonKey)
+        {
+            closeReasonKey = null;
+            if (!IsViewfinderOpen)
+                return false;
+
+            if (SpoilCheckMod.Settings != null && !SpoilCheckMod.Settings.EnablePhotoCapture)
+            {
+                CloseManualViewfinder();
+                closeReasonKey = "SpoilCheck_Viewfinder_CaptureDisabled";
+                return false;
+            }
+
+            if (!Observation.ObservationManager.IsOpportunityOpen(viewfinderOpportunityHandle))
+            {
+                CloseManualViewfinder();
+                closeReasonKey = "SpoilCheck_Viewfinder_Expired";
+                return false;
+            }
+
+            if (RimWorld.Planet.WorldRendererUtility.WorldRendered ||
+                (viewfinderMap != null && Find.CurrentMap != viewfinderMap))
+            {
+                CloseManualViewfinder();
+                closeReasonKey = "SpoilCheck_Viewfinder_WrongMap";
+                return false;
+            }
+
+            return true;
         }
 
         public static void ViewfinderOnGUI()
@@ -82,11 +157,11 @@ namespace SpoilCheck.Photo
             if (!IsViewfinderOpen)
                 return;
 
-            // Auto-close cleanly if initial opportunity expired/closed while viewfinder was open
-            if (!Observation.ObservationManager.IsOpportunityOpen(viewfinderOpportunityHandle))
+            // Auto-close cleanly if initial opportunity expired, photo capture was disabled, or player switched maps
+            if (!ValidateViewfinderStillValid(out string reasonKey))
             {
-                CloseManualViewfinder();
-                Messages.Message("SpoilCheck_Viewfinder_Expired".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+                if (!string.IsNullOrEmpty(reasonKey))
+                    Messages.Message(reasonKey.Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
                 return;
             }
 
@@ -144,8 +219,16 @@ namespace SpoilCheck.Photo
 
         private static void ExecuteManualViewfinderCapture(Rect frameGuiRect)
         {
+            if (!ValidateViewfinderStillValid(out string reasonKey))
+            {
+                if (!string.IsNullOrEmpty(reasonKey))
+                    Messages.Message(reasonKey.Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
+                return;
+            }
+
             string sid = viewfinderSecretId;
             long oppHandle = viewfinderOpportunityHandle;
+            Map expectedMap = viewfinderMap;
             CloseManualViewfinder();
 
             if (!Observation.ObservationManager.IsOpportunityOpen(oppHandle))
@@ -156,8 +239,11 @@ namespace SpoilCheck.Photo
 
             var map = Find.CurrentMap;
             var profile = ProfileManager.LocalProfile;
-            if (map == null || profile == null)
+            if (map == null || profile == null || (expectedMap != null && map != expectedMap))
+            {
+                Messages.Message("SpoilCheck_Viewfinder_WrongMap".Translate().Resolve(), MessageTypeDefOf.NeutralEvent, historical: false);
                 return;
+            }
 
             var rec = profile.TryGetRecord(sid);
             if (rec == null || !rec.NaturallyDiscovered)
@@ -210,6 +296,17 @@ namespace SpoilCheck.Photo
 
         public static PhotoCaptureResult CaptureAtWorldPose(Map map, Vector3 worldCenter, float orthoSize, string replaceExistingPhotoId = null)
         {
+            if (PhotoCaptureScope.IsCapturing)
+            {
+                Log.Warning("[SpoilCheck] Blocked recursive photo capture attempt.");
+                return new PhotoCaptureResult { Success = false, ErrorMessage = "Recursive photo capture blocked." };
+            }
+
+            if (SpoilCheckMod.Settings != null && !SpoilCheckMod.Settings.EnablePhotoCapture)
+            {
+                return new PhotoCaptureResult { Success = false, ErrorMessage = "Photo capture disabled in settings." };
+            }
+
             if (DebugForceCaptureFailure)
             {
                 return new PhotoCaptureResult { Success = false, ErrorMessage = "Simulated capture failure (debug flag)." };
@@ -274,7 +371,7 @@ namespace SpoilCheck.Photo
                 {
                     using (MeshDrawSubmission.BeginCapture(capturedCommands))
                     {
-                        RenderMapSceneForPhoto(map);
+                        RenderMapSceneForPhoto(map, captureRect);
                     }
 
                     var renderer = CameraTextureRenderer.Current;
@@ -369,11 +466,11 @@ namespace SpoilCheck.Photo
             }
         }
 
-        private static void RenderMapSceneForPhoto(Map map)
+        private static void RenderMapSceneForPhoto(Map map, CellRect captureRect)
         {
             // Pure 3D scene pass: preserves terrain, Waylith shaders, sky lighting, fog of war,
             // dynamic things, flecks and weather, while completely omitting UI, pawn labels,
-            // selection brackets, designations, and world overlays.
+            // selection brackets, designations, world overlays, and arbitrary MapComponentUpdate() logic.
             map.skyManager?.SkyManagerUpdate();
             map.mapDrawer?.MapMeshDrawerUpdate_First();
             map.mapDrawer?.DrawMapMesh();
@@ -381,12 +478,28 @@ namespace SpoilCheck.Photo
             map.flecks?.FleckManagerDraw();
             map.weatherManager?.DrawAllWeather();
             map.gameConditionManager?.GameConditionManagerDraw(map);
-            // Also include MapComponentUpdate visuals (custom mod shaders/effects) safely
-            if (map.components != null)
+
+            // Opt-in pure-visual drawers registered explicitly by mods for custom off-Thing shaders/meshes.
+            for (int i = 0; i < visualDrawers.Count; i++)
             {
-                for (int i = 0; i < map.components.Count; i++)
+                var entry = visualDrawers[i];
+                if (entry == null || entry.Disabled || entry.Drawer == null)
+                    continue;
+                try
                 {
-                    try { map.components[i]?.MapComponentUpdate(); } catch { }
+                    entry.Drawer(map, captureRect);
+                }
+                catch (Exception ex)
+                {
+                    entry.ErrorCount++;
+                    Log.ErrorOnce(
+                        $"[SpoilCheck] Isolated exception in PhotoVisualDrawer for mod '{entry.ModPackageId}': {ex}",
+                        entry.ModPackageId.GetHashCode() ^ 0x4F70);
+                    if (entry.ErrorCount >= 3)
+                    {
+                        entry.Disabled = true;
+                        Log.Warning($"[SpoilCheck] Disabled faulty PhotoVisualDrawer for mod '{entry.ModPackageId}'.");
+                    }
                 }
             }
         }

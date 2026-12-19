@@ -79,6 +79,8 @@
   <SpoilCheck_Viewfinder_Updated>First-discovery photograph updated.</SpoilCheck_Viewfinder_Updated>
   <SpoilCheck_Viewfinder_Failed>Could not capture photograph; previous image kept.</SpoilCheck_Viewfinder_Failed>
   <SpoilCheck_Viewfinder_Expired>The initial discovery occasion has ended; the photograph is now final.</SpoilCheck_Viewfinder_Expired>
+  <SpoilCheck_Viewfinder_WrongMap>Switched away from the discovery's map; the manual viewfinder was closed.</SpoilCheck_Viewfinder_WrongMap>
+  <SpoilCheck_Viewfinder_CaptureDisabled>Photography is disabled in Spoil Check settings.</SpoilCheck_Viewfinder_CaptureDisabled>
 
   <!-- Missed Opportunity Letters -->
   <SpoilCheck_Letter_MissedLabel>Missed something?</SpoilCheck_Letter_MissedLabel>
