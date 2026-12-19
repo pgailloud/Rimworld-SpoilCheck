@@ -1,0 +1,138 @@
+# Guide de démarrage rapide — Spoil Check (API v1)
+
+Ce guide explique comment intégrer **Spoil Check** dans un mod RimWorld 1.7 en **5 minutes**, **sans aucune dépendance obligatoire à `SpoilCheck.dll`**. Si le joueur n'installe pas Spoil Check, votre mod continue de fonctionner exactement comme avant, sans erreur et sans notification de secret.
+
+---
+
+## 1. Prérequis
+
+- RimWorld **1.7** (`.NET 10.0` / Waylith)
+- Le fichier public autoportant [`PublicBridge/SpoilCheckBridge.cs`](../../PublicBridge/SpoilCheckBridge.cs)
+- (Recommandé) L'outil générateur commun [`Tools/SpoilCheckTextGen/`](../../Tools/SpoilCheckTextGen/) pour gérer la source de vérité unique de vos textes `01 / 02 / 03`
+
+---
+
+## 2. Ajouter le pont sans référence DLL
+
+Copiez `SpoilCheckBridge.cs` dans les sources de votre mod (ou liez-le dans votre `.csproj`) :
+
+```xml
+<ItemGroup>
+  <Compile Include="path\to\SpoilCheckBridge.cs" />
+</ItemGroup>
+```
+
+> **Important :** Ne référencez **pas** `SpoilCheck.dll` dans votre `.csproj`. Le pont détecte Spoil Check au démarrage par réflexion sur une ABI primitive versionnée (`SpoilCheckAbiV1`).
+
+---
+
+## 3. Créer le manifeste XML unique (`Spoilers/spoilcheck_secrets.xml`)
+
+Créez `Spoilers/spoilcheck_secrets.xml` à la racine de votre mod :
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<SpoilCheckManifest schemaVersion="1">
+  <ModPackageId>auteur.monmod</ModPackageId>
+  <ModName>Mon Mod</ModName>
+  <KeyPrefix>MonMod</KeyPrefix>
+  <MarkdownLanguage>French</MarkdownLanguage>
+  <Languages>
+    <li>English</li>
+    <li>French</li>
+  </Languages>
+
+  <Secrets>
+    <Secret id="auteur.monmod.phenomene_cache" category="Discovery">
+      <ObservationFlags>UnfoggedZone,DirectObservation</ObservationFlags>
+      <CombineMode>AllOf</CombineMode>
+      <ObservationLevel>Normal</ObservationLevel>
+      <Texts>
+        <English>
+          <Title>The Quiet Spark</Title>
+          <Hint>Watch closely near damp rocks during a storm.</Hint>
+          <Reveal>Standing near damp rocks during a storm triggers a hidden spark that recharges nearby batteries.</Reveal>
+        </English>
+        <French>
+          <Title>L'Étincelle Silencieuse</Title>
+          <Hint>Observez attentivement près des rochers humides par temps d'orage.</Hint>
+          <Reveal>La proximité des rochers humides durant un orage déclenche une étincelle cachée qui recharge les batteries proches.</Reveal>
+        </French>
+      </Texts>
+    </Secret>
+  </Secrets>
+</SpoilCheckManifest>
+```
+
+Ajoutez l'import MSBuild à la fin de votre `.csproj` :
+
+```xml
+<Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
+```
+
+À chaque `dotnet build`, le générateur valide votre manifeste et génère automatiquement :
+- `1.7/Languages/English/Keyed/MonMod_SpoilCheck_Generated.xml` et `French/...`
+- `Spoilers/01-DECOUVERTE.md`, `02-INDICES.md`, `03-REVELATIONS.md` (pour votre usage personnel, à exclure du Workshop)
+- `Generated/SpoilCheckManifest.g.cs` (compilé dans votre DLL : le dossier `Spoilers/` n'est **pas** nécessaire en jeu).
+
+---
+
+## 4. Enregistrer et signaler vos secrets en C#
+
+Dans votre classe `Mod` :
+
+```csharp
+using SpoilCheck.Bridge;
+using Verse;
+
+public sealed class MonMod : Mod
+{
+    public MonMod(ModContentPack content) : base(content)
+    {
+        SpoilCheckManifestGenerated.RegisterAll();
+    }
+}
+```
+
+Lorsqu'un événement instantané survient :
+
+```csharp
+SpoilCheckBridge.NotifyInstant("auteur.monmod.phenomene_cache", new BridgeOpportunityContext
+{
+    Map = pawn.Map,
+    FocusCell = pawn.Position,
+    Subjects = new List<Thing> { pawn },
+    FramingRadiusCells = 4.5f
+});
+```
+
+Pour un événement qui dure dans le temps (fenêtre observable, même en pause) :
+
+```csharp
+long handle = SpoilCheckBridge.OpenOpportunity("auteur.monmod.phenomene_cache", ctx);
+// ... pendant l'action :
+SpoilCheckBridge.UpdateOpportunity(handle, ctx);
+// ... à la fin normale (évalue une lettre d'occasion manquée si non découvert) :
+SpoilCheckBridge.CloseOpportunity(handle);
+// ... ou en cas d'annulation (jamais de lettre d'occasion manquée) :
+SpoilCheckBridge.CancelOpportunity(handle);
+```
+
+---
+
+## 5. Lire et afficher une option secrète
+
+```csharp
+// En simulation : renvoie toujours la valeur par défaut (15f) tant que le secret est caché dans le profil actif !
+float potency = SpoilCheckBridge.GetEffectiveFloat(
+    "auteur.monmod.option_puissance",
+    modDefault: 15f,
+    localFallbackValue: Settings.FallbackPotency);
+
+// Dans DoSettingsWindowContents(Rect inRect) :
+SpoilCheckBridge.DrawModSecretOptionsHeader(listing, "auteur.monmod");
+SpoilCheckBridge.DrawFloatSecretOption(listing, "auteur.monmod.option_puissance",
+    "Puissance cachée (%)", ref Settings.FallbackPotency, 5f, 100f, "0", "%");
+```
+
+Voir aussi l'exemple complet et compilable dans [`Examples/MinimalIntegration/`](../../Examples/MinimalIntegration/).

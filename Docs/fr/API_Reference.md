@@ -1,0 +1,108 @@
+# Référence complète de l'API publique — Spoil Check (v1.0)
+
+Spoil Check expose :
+1. **Le pont zéro-référence (`SpoilCheck.Bridge.SpoilCheckBridge`)** : recommandé pour 99 % des mods. Aucun lien de compilation vers `SpoilCheck.dll`. Communique avec l'ABI primitive `SpoilCheck.Api.SpoilCheckAbiV1` uniquement par types BCL et types RimWorld/Unity communs.
+2. **L'API typée (`SpoilCheck.Api.SpoilCheckApiV1`)** : pour les extensions qui référencent explicitement `SpoilCheck.dll`.
+
+---
+
+## 1. Cycle de vie, états du pont et robustesse
+
+### `BridgeStatus` (`SpoilCheckBridge.Status`)
+| Valeur | Signification | Comportement des appels |
+|---|---|---|
+| `NotYetBound` | Liaison pas encore tentée | Déclenche `EnsureBound()` au premier accès |
+| `Active` | Spoil Check v1.x initialisé et lié | Tous les appels sont actifs |
+| `NotInstalled` | Assembly `SpoilCheck` absent | *No-op* silencieux ; `GetEffective*` renvoie `localFallbackValue` ; les helpers UI affichent vos contrôles normaux |
+| `NotYetInitialized` | Assembly présent mais `SpoilCheckMod` pas encore prêt | Les appels `RegisterSecret`, `RegisterOption` et `SubscribeEffectiveOptionsChanged` sont mis en file et rejoués automatiquement via `LongEventHandler.ExecuteWhenFinished` |
+| `IncompatibleVersion` | Version majeure ABI ≠ `1` ou mineure insuffisante | Avertissement unique dans le journal ; mode inactif sûr |
+| `Faulted` | Erreur inattendue lors de la liaison | Avertissement journalisé ; mode inactif sûr sans planter votre mod |
+
+### Isolation des erreurs
+- Chaque point d'entrée de `SpoilCheckAbiV1` et `SpoilCheckBridge` est protégé par un `try/catch` isolé.
+- Un prédicat `CustomPredicate` qui lève une exception est journalisé (`Log.ErrorOnce`) et automatiquement désactivé après 3 fautes sur l'occasion concernée afin de ne jamais perturber Spoil Check ni les autres mods.
+
+---
+
+## 2. Énumérations et structures du pont (`SpoilCheck.Bridge`)
+
+### `BridgeSecretCategory` (fixe en V1)
+- `Discovery = 0` — Mécanique cachée
+- `Exploit = 1` — Réaction secrète provoquée par une situation exceptionnelle
+- `Interaction = 2` — Secret impliquant plusieurs mods (apparaît dans la collection *Interactions* et en référence dans chaque mod lié)
+
+### `BridgeObservationFlags` (`[Flags]`)
+- `Systematic = 1 << 0` — Validation systématique dès déclenchement
+- `UnfoggedZone = 1 << 1` — La cellule cible ne doit pas être dans le brouillard de guerre
+- `ColonistInvolved = 1 << 2` — Au moins un colon du joueur figure dans `Subjects`
+- `ColonyWitness = 1 << 3` — Un colon conscient du joueur dispose d'une ligne de vue à ≤ 22 cases
+- `DirectObservation = 1 << 4` — Sujet observé par la caméra selon `ObservationLevel`
+- `Inspection = 1 << 5` — Au moins une entité de `Subjects` est sélectionnée dans `Find.Selector`
+- `CustomPredicate = 1 << 6` — Délégué `Func<bool>` fourni dans `BridgeOpportunityContext.CustomPredicate`
+
+### `BridgeConditionCombineMode`
+- `AllOf = 0` — Toutes les conditions cochées dans `ObservationFlags` doivent être satisfaites
+- `AnyOf = 1` — Au moins une condition suffit (ex. `ColonistInvolved | DirectObservation` avec `AnyOf`)
+
+### `BridgeObservationLevel`
+- `Panoramic = 0` — Sujet visible sur la bonne carte active
+- `Normal = 1` *(défaut)* — Zoom permettant de distinguer les personnages (`CurrentZoom <= Middle` ou `RootSize <= 24.5`)
+- `Close = 2` — Zoom rapproché (`CurrentZoom <= Close` ou `RootSize <= 14.5`)
+- `Attentive = 3` — Zoom `Normal` maintenu pendant `AttentiveDurationSeconds` en temps réel (fonctionne en pause, suspendu si un menu masque la scène)
+- `Inspection = 4` — Sélection volontaire de l'entité concernée
+
+### `BridgeSecretState`
+- `Hidden = 0` (*Caché*)
+- `HintObtained = 1` (*Indice obtenu*)
+- `Discovered = 2` (*Découvert*)
+- `Spoiled = 3` (*Spoiled !*)
+- `SpoiledAndEncountered = 4` (*Spoiled ! et rencontré*)
+
+---
+
+## 3. Signatures exactes de `SpoilCheckBridge`
+
+### Enregistrement
+```csharp
+bool RegisterSecret(BridgeSecretRegistration reg)
+bool RegisterOption(BridgeOptionRegistration opt)
+```
+- **Retour** : `true` si enregistré (ou mis en file en attente d'initialisation), `false` si absent/invalide/doublon.
+- **Doublons** : un `Id` déjà enregistré déclenche un avertissement et est ignoré sans jamais écraser les données des profils.
+
+### Observation & opportunités
+```csharp
+bool NotifyInstant(string secretId, BridgeOpportunityContext ctx)
+long OpenOpportunity(string secretId, BridgeOpportunityContext ctx)
+void UpdateOpportunity(long handle, BridgeOpportunityContext ctx)
+void CloseOpportunity(long handle)
+void CancelOpportunity(long handle)
+```
+- **`NotifyInstant`** : évalue immédiatement les conditions. Retourne `true` si validé. Si l'événement est observable mais non observé (hors brouillard et non déjà connu/spoilé), évalue une lettre d'occasion manquée. Pour un événement instantané, la photo automatique est immédiatement définitive.
+- **`OpenOpportunity`** : ouvre une fenêtre d'observation identifiée par un `handle > 0` (ou `0` si inactif/indisponible). Plusieurs handles du même `secretId` peuvent coexister. Tant que le handle initial d'une première découverte naturelle reste ouvert, le joueur peut reprendre manuellement la photo via le viseur 16:9.
+- **`UpdateOpportunity`** : met à jour la position/sujets/cadrage d'une occasion ouverte. Ne modifie pas la position passée figée utilisée par les lettres d'occasion manquée.
+- **`CloseOpportunity`** : termine normalement la fenêtre. Une occasion fermée ne peut jamais être validée rétroactivement. Si non validée **et qu'aucune autre occasion active pour le même `secretId` n'est encore ouverte**, évalue une lettre d'occasion manquée.
+- **`CancelOpportunity`** : annule proprement une occasion (ex. action interrompue ou contexte devenu invalide). **Ne déclenche jamais de lettre d'occasion manquée** et **ne retire jamais une découverte déjà acquise**.
+
+### Lecture d'état et d'options effectives
+```csharp
+BridgeSecretState GetSecretState(string secretId)
+bool IsOptionUnlocked(string optionId)
+bool GetEffectiveBool(string optionId, bool modDefault, bool localFallbackValue)
+int GetEffectiveInt(string optionId, int modDefault, int localFallbackValue)
+float GetEffectiveFloat(string optionId, float modDefault, float localFallbackValue)
+string GetEffectiveString(string optionId, string modDefault, string localFallbackValue)
+void SubscribeEffectiveOptionsChanged(Action callback)
+```
+- **Règle fondamentale** : lorsque Spoil Check est actif, tant qu'une option est masquée dans le profil actif (au moins un `RequiredSecretId` n'est ni `Discovered` ni `Spoiled`), `GetEffective*` renvoie **strictement `modDefault`**. Lorsque Spoil Check est absent, `GetEffective*` renvoie `localFallbackValue`.
+- `SubscribeEffectiveOptionsChanged` est invoqué lors d'un changement de partie (`StartedNewGame`, `LoadedGame`, retour au menu principal) ou de modification de profil/option.
+
+### Helpers UI pour `Mod.DoSettingsWindowContents`
+```csharp
+void DrawModSecretOptionsHeader(Listing_Standard listing, string modPackageId)
+void DrawBoolSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref bool fallbackSettingValue, string fallbackTooltip = null)
+void DrawFloatSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref float fallbackSettingValue, float min, float max, string format = "0.#", string suffix = "")
+void DrawIntSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref int fallbackSettingValue, int min, int max, string suffix = "")
+```
+- Affichent automatiquement le bandeau de profil (local en partie / global au menu principal), la case à cocher de révélation groupée avec décompte exact sans doublons, les lignes anonymisées pour les options verrouillées et les contrôles éditables dès déverrouillage.
+- Sans Spoil Check, affichent simplement vos contrôles vanilla liés à `fallbackSettingValue`.
