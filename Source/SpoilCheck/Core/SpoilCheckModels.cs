@@ -375,6 +375,7 @@ namespace SpoilCheck.Core
         public IntVec3 FixedEventCell;
         public Map FixedEventMap;
         public float AttentiveAccumulatedSeconds;
+        public float EligibleObservableSeconds;
         public bool WasEverObserved;
         public bool WasEverEligibleForMissedLetter;
         public bool WasValidatedThisOpportunity;

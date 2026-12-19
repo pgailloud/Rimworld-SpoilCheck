@@ -345,17 +345,44 @@ namespace SpoilCheck.Observation
                 nonVisualPrerequisitesMet = hasVisualReq && cellValidAndUnfogged;
             }
 
+            // SC-08: If the only visual discovery path requires sustained Attentive duration,
+            // only mark the opportunity as eligible for a missed-opportunity letter once the player
+            // actually had >= AttentiveDurationSeconds of unobstructed real time (including while paused)
+            // with all non-visual prerequisites satisfied.
+            bool requiresAttentiveDuration =
+                hasDirectReq &&
+                def.ObservationLevel == ObservationLevel.Attentive &&
+                (def.CombineMode == ConditionCombineMode.AllOf || !hasInspectReq);
+
             if (hasVisualReq && nonVisualPrerequisitesMet && cellValidAndUnfogged)
             {
-                opp.WasEverEligibleForMissedLetter = true;
+                if (!requiresAttentiveDuration)
+                {
+                    opp.WasEverEligibleForMissedLetter = true;
+                }
+                else if (!isInstant)
+                {
+                    float requiredSeconds = Mathf.Max(0.1f, def.AttentiveDurationSeconds);
+                    if (!IsSceneObscuredByMenu() && deltaRealtimeSeconds > 0f)
+                        opp.EligibleObservableSeconds += deltaRealtimeSeconds;
+                    if (opp.EligibleObservableSeconds >= requiredSeconds)
+                        opp.WasEverEligibleForMissedLetter = true;
+                }
+            }
+            else if (requiresAttentiveDuration && !def.AttentiveCumulative)
+            {
+                opp.EligibleObservableSeconds = 0f;
             }
 
-            // SC-04: If AllOf non-visual prerequisites are not met, reset continuous attentive progress
-            // (do not let stale progress carry over from before prerequisites were met).
+            // SC-04 & SC-08: If AllOf non-visual prerequisites are not met, reset continuous attentive progress
+            // and continuous eligible duration (do not let stale progress carry over across prerequisite breaks).
             if (def.CombineMode == ConditionCombineMode.AllOf && !nonVisualPrerequisitesMet)
             {
                 if (def.ObservationLevel == ObservationLevel.Attentive && !def.AttentiveCumulative)
+                {
                     opp.AttentiveAccumulatedSeconds = 0f;
+                    opp.EligibleObservableSeconds = 0f;
+                }
                 return false;
             }
 

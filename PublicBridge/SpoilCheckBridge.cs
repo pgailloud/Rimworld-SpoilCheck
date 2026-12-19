@@ -1,5 +1,5 @@
 // ============================================================================
-// SpoilCheckBridge.cs — Public Zero-Reference Integration Bridge (ABI v1.0)
+// SpoilCheckBridge.cs — Public Zero-Reference Integration Bridge (ABI v1.0 / v1.1)
 // Drop this single file into any RimWorld 1.7 mod (no reference to SpoilCheck.dll).
 // Safe when Spoil Check is absent, older/newer incompatible major version,
 // not yet initialized, or encountering runtime faults.
@@ -166,6 +166,7 @@ namespace SpoilCheck.Bridge
         private static readonly List<BridgeSecretRegistration> queuedSecrets = new List<BridgeSecretRegistration>();
         private static readonly List<BridgeOptionRegistration> queuedOptions = new List<BridgeOptionRegistration>();
         private static readonly List<Action> queuedOptionListeners = new List<Action>();
+        private static readonly List<KeyValuePair<string, bool>> queuedAttentiveModes = new List<KeyValuePair<string, bool>>();
         private static readonly List<KeyValuePair<string, Action<Map, CellRect>>> queuedVisualDrawers = new List<KeyValuePair<string, Action<Map, CellRect>>>();
 
         private delegate bool RegisterSecretDelegate(
@@ -465,6 +466,14 @@ namespace SpoilCheck.Bridge
                 InvokeRegisterSecret(queuedSecrets[i]);
             queuedSecrets.Clear();
 
+            for (int i = 0; i < queuedAttentiveModes.Count; i++)
+            {
+                var kv = queuedAttentiveModes[i];
+                if (fnConfigureSecretAttentiveMode != null)
+                    SafeCall(() => fnConfigureSecretAttentiveMode(kv.Key, kv.Value), false);
+            }
+            queuedAttentiveModes.Clear();
+
             for (int i = 0; i < queuedOptions.Count; i++)
                 InvokeRegisterOption(queuedOptions[i]);
             queuedOptions.Clear();
@@ -527,9 +536,29 @@ namespace SpoilCheck.Bridge
         }
 
         /// <summary>
+        /// Additive v1.1: configures whether an Attentive-level secret accumulates observation time
+        /// cumulatively (true) or requires continuous observation (false, default).
+        /// Returns true if applied immediately or queued pending startup; false when Spoil Check is
+        /// absent, inactive, invalid, or running an older ABI v1.0 host.
+        /// </summary>
+        public static bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)
+        {
+            if (string.IsNullOrEmpty(secretId)) return false;
+            EnsureBound();
+            if (status == BridgeStatus.NotYetInitialized)
+            {
+                queuedAttentiveModes.Add(new KeyValuePair<string, bool>(secretId, cumulative));
+                return true;
+            }
+            if (status != BridgeStatus.Active || fnConfigureSecretAttentiveMode == null)
+                return false;
+            return SafeCall(() => fnConfigureSecretAttentiveMode(secretId, cumulative), false);
+        }
+
+        /// <summary>
         /// Additive v1.1: registers a pure-visual rendering callback invoked during offscreen photography
         /// so custom off-Thing Waylith shaders/meshes appear in Polaroids without executing MapComponentUpdate().
-        /// Safe no-op when Spoil Check is absent or v1.0.
+        /// Safe no-op when Spoil Check is absent or running an older ABI v1.0 host.
         /// </summary>
         public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)
         {

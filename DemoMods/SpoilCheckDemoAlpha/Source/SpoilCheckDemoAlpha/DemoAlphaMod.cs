@@ -275,8 +275,11 @@ namespace SpoilCheckDemoAlpha
         {
             var s2 = SpoilCheckBridge.ProbeAbiTypeCompatibility(typeof(MockIncompatibleAbiV2), out string diag2);
             var sMissing = SpoilCheckBridge.ProbeAbiTypeCompatibility(typeof(MockMissingHandshakeAbi), out string diagM);
-            bool pass = s2 == BridgeStatus.IncompatibleVersion && sMissing == BridgeStatus.IncompatibleVersion;
-            Log.Message($"[DemoAlpha.SC05] Incompatible ABI probe: {(pass ? "PASS" : "FAIL")} | Major=2 -> {s2} ({diag2}) | MissingHandshake -> {sMissing} ({diagM})");
+            bool sc06Ok = !SpoilCheckBridge.IsActive ||
+                          (SpoilCheckBridge.ConfigureSecretAttentiveMode(DemoAlphaMod.SecretMyceliumEcho, true) &&
+                           SpoilCheckBridge.ConfigureSecretAttentiveMode(DemoAlphaMod.SecretMyceliumEcho, false));
+            bool pass = s2 == BridgeStatus.IncompatibleVersion && sMissing == BridgeStatus.IncompatibleVersion && sc06Ok;
+            Log.Message($"[DemoAlpha.SC05] Incompatible ABI + SC-06 probe: {(pass ? "PASS" : "FAIL")} | Major=2 -> {s2} ({diag2}) | MissingHandshake -> {sMissing} ({diagM}) | SC-06 ConfigureSecretAttentiveMode={sc06Ok}");
         }
     }
 }

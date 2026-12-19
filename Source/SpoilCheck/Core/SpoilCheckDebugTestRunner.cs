@@ -553,6 +553,77 @@ namespace SpoilCheck.QA
                 "SC-04: Cumulative attentive completed discovery after returning to scene");
             ObservationManager.CancelOpportunity(hCum);
 
+            // --- SC-08: Minimum observable duration for Attentive missed-opportunity letters ---
+            string sc08Id = "qa.sc08.attentive_min_duration";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = sc08Id,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = "spoilcheck.mod",
+                FallbackTitle = "QA SC08 Attentive 3s",
+                FallbackHint = "QA hint",
+                FallbackReveal = "QA reveal",
+                ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation,
+                CombineMode = ConditionCombineMode.AllOf,
+                ObservationLevel = ObservationLevel.Attentive,
+                AttentiveDurationSeconds = 3.0f,
+                AttentiveCumulative = false,
+                AllowMissedOpportunityLetter = true
+            });
+
+            MoveCameraImmediateForQA(new IntVec3(12, 0, 12), 38f);
+            settings.MissedGlobalCooldownHours = 0f;
+            settings.MissedPerSecretCooldownDays = 0f;
+            bool wasPaused = Find.TickManager != null && Find.TickManager.Paused;
+            try
+            {
+                MissedOpportunityService.ResetRuntimeState();
+                int baseLetters = Find.LetterStack.LettersListForReading.Count;
+
+                // 1) 3s attentive opportunity ending after only 1.0s real time -> ZERO missed letters!
+                long hShort = ObservationManager.OpenOpportunity(sc08Id, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                ObservationManager.StepActiveOpportunitiesForQA(1.0f);
+                ObservationManager.CloseOpportunity(hShort);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == baseLetters,
+                    "SC-08: 3.0s Attentive opportunity closed after 1.0s emitted ZERO missed letters");
+
+                // 2) 3s attentive opportunity open for 4.0s real time while a menu obscures the scene -> ZERO missed letters!
+                var sc08Menu = new Dialog_MessageBox("SC-08 Menu Obscuration Probe");
+                Find.WindowStack.Add(sc08Menu);
+                long hMenu = ObservationManager.OpenOpportunity(sc08Id, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                ObservationManager.StepActiveOpportunitiesForQA(4.0f);
+                ObservationManager.CloseOpportunity(hMenu);
+                sc08Menu.Close(doCloseSound: false);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == baseLetters,
+                    "SC-08: 3.0s Attentive opportunity open 4.0s under obscuring menu emitted ZERO missed letters");
+
+                // 3) 3s attentive NotifyInstant -> ZERO missed letters!
+                ObservationManager.NotifyInstant(sc08Id, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == baseLetters,
+                    "SC-08: 3.0s Attentive NotifyInstant emitted ZERO missed letters");
+
+                // 4) 3s attentive opportunity open for 3.2s real time while game is PAUSED -> 1 missed letter!
+                if (Find.TickManager != null && !Find.TickManager.Paused)
+                    Find.TickManager.TogglePaused();
+                long hPausedFull = ObservationManager.OpenOpportunity(sc08Id, new OpportunityContext { Map = map0, FocusCell = remoteCell });
+                ObservationManager.StepActiveOpportunitiesForQA(1.6f);
+                ObservationManager.StepActiveOpportunitiesForQA(1.6f);
+                ObservationManager.CloseOpportunity(hPausedFull);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, Find.LetterStack.LettersListForReading.Count == baseLetters + 1,
+                    "SC-08: 3.0s Attentive opportunity open 3.2s real time while PAUSED emitted 1 missed letter");
+            }
+            finally
+            {
+                if (Find.TickManager != null && Find.TickManager.Paused != wasPaused)
+                    Find.TickManager.TogglePaused();
+                settings.MissedGlobalCooldownHours = origGlobalCd;
+                settings.MissedPerSecretCooldownDays = origSecretCd;
+            }
+
             // --- SC-05: EnablePhotoCapture = false respected by CaptureAtWorldPose & Manual Viewfinder ---
             string vfSecretId = "qa.sc05.viewfinder_test";
             SecretRegistry.RegisterSecret(new SecretDefinition
