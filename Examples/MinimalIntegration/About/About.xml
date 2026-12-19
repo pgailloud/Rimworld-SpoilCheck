@@ -6,5 +6,9 @@
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>spoilcheck.mod</li>
+  </loadAfter>
   <description>Minimal compilable example showing optional Spoil Check integration without any reference to SpoilCheck.dll.</description>
 </ModMetaData>

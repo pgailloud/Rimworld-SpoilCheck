@@ -6,5 +6,9 @@
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>spoilcheck.mod</li>
+  </loadAfter>
   <description>Third-party demo mod declaring a purely fictional cross-mod Interaction between Demo Alpha and Demo Beta without modifying either mod.</description>
 </ModMetaData>

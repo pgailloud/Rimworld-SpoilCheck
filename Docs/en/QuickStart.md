@@ -26,7 +26,28 @@ Copy `SpoilCheckBridge.cs` into your mod's source folder (or link it from your `
 
 ---
 
-## 3. Create Your Single Source-of-Truth Manifest (`Spoilers/spoilcheck_secrets.xml`)
+## 3. Declare Spoil Check as an Optional Dependency (`About/About.xml`)
+
+In your mod's `About/About.xml`, add `<li>spoilcheck.mod</li>` inside `<loadAfter>`:
+
+```xml
+<loadAfter>
+  <!-- Keep all of your existing loadAfter entries (e.g. Ludeon.RimWorld, brrainz.harmony, etc.) -->
+  <li>Ludeon.RimWorld</li>
+  <li>spoilcheck.mod</li>
+</loadAfter>
+```
+
+Important rules:
+- **Preserve all existing `<loadAfter>` entries** in your mod.
+- **Do not** declare `spoilcheck.mod` in `<modDependencies>`.
+- **Do not** mark Spoil Check as a required item on Steam Workshop.
+- When both mods are enabled, **Spoil Check must load before your compatible mod** (RimWorld's auto-sort handles this automatically via `<loadAfter>`).
+- When Spoil Check is not installed or disabled, RimWorld must show **no missing-dependency warning**.
+
+---
+
+## 4. Create Your Single Source-of-Truth Manifest (`Spoilers/spoilcheck_secrets.xml`)
 
 Create `Spoilers/spoilcheck_secrets.xml` at your mod's root:
 
@@ -94,7 +115,7 @@ Every `dotnet build` validates your manifest and automatically generates:
 
 ---
 
-## 4. Register & Trigger Secrets in C#
+## 5. Register & Trigger Secrets in C#
 
 In your `Mod` constructor:
 
@@ -137,7 +158,7 @@ SpoilCheckBridge.CancelOpportunity(handle);
 
 ---
 
-## 5. Read & Render a Secret Mod Option
+## 6. Read & Render a Secret Mod Option
 
 ```csharp
 // Simulation always uses modDefault (15f) while the secret is hidden in the active profile!

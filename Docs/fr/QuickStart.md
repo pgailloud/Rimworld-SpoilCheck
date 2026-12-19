@@ -26,7 +26,28 @@ Copiez `SpoilCheckBridge.cs` dans les sources de votre mod (ou liez-le dans votr
 
 ---
 
-## 3. Créer le manifeste XML unique (`Spoilers/spoilcheck_secrets.xml`)
+## 3. Déclarer Spoil Check comme dépendance facultative (`About/About.xml`)
+
+Dans le fichier `About/About.xml` de votre mod, ajoutez `<li>spoilcheck.mod</li>` dans la section `<loadAfter>` :
+
+```xml
+<loadAfter>
+  <!-- Conservez toutes vos entrées loadAfter existantes (ex. Ludeon.RimWorld, brrainz.harmony, etc.) -->
+  <li>Ludeon.RimWorld</li>
+  <li>spoilcheck.mod</li>
+</loadAfter>
+```
+
+Règles impératives :
+- **Conservez les entrées `<loadAfter>` existantes** de votre mod.
+- **Ne déclarez pas** `spoilcheck.mod` dans `<modDependencies>`.
+- **Ne déclarez pas** Spoil Check comme élément obligatoire (*Required Item*) sur le Steam Workshop.
+- Lorsque les deux mods sont actifs, **Spoil Check doit être chargé avant votre mod** (le tri automatique de RimWorld s'en charge grâce à `<loadAfter>`).
+- Lorsque Spoil Check est absent, RimWorld n'affiche **aucun avertissement de dépendance manquante**.
+
+---
+
+## 4. Créer le manifeste XML unique (`Spoilers/spoilcheck_secrets.xml`)
 
 Créez `Spoilers/spoilcheck_secrets.xml` à la racine de votre mod :
 
@@ -94,7 +115,7 @@ Ajoutez l'import MSBuild à la fin de votre `.csproj` (exemple minimal complet p
 
 ---
 
-## 4. Enregistrer et signaler vos secrets en C#
+## 5. Enregistrer et signaler vos secrets en C#
 
 Dans votre classe `Mod` :
 
@@ -137,7 +158,7 @@ SpoilCheckBridge.CancelOpportunity(handle);
 
 ---
 
-## 5. Lire et afficher une option secrète
+## 6. Lire et afficher une option secrète
 
 ```csharp
 // En simulation : renvoie toujours la valeur par défaut (15f) tant que le secret est caché dans le profil actif !

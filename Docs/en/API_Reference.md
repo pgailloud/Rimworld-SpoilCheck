@@ -18,6 +18,9 @@ Spoil Check exposes two entry points:
 | `IncompatibleVersion` | ABI major ≠ `1` or minor too old | Logs a single warning and stays safely inactive |
 | `Faulted` | Unexpected reflection binding failure | Logs warning and stays safely inactive without crashing your mod |
 
+### Optional Load Ordering (`About/About.xml`)
+- Add `<li>spoilcheck.mod</li>` inside `<loadAfter>` in your `About/About.xml` (preserving all existing entries), and **never** add it to `<modDependencies>` or as a Steam Workshop required item. This guarantees Spoil Check loads before your mod whenever both are active, while raising zero missing-dependency warnings when Spoil Check is absent.
+
 ### Fault Isolation
 - Every entry point in `SpoilCheckAbiV1` and `SpoilCheckBridge` is wrapped in isolated `try/catch` blocks.
 - Any exception thrown by a mod-supplied `CustomPredicate` is logged once (`Log.ErrorOnce`) and auto-disabled on that opportunity after 3 faults so a defective mod can never disrupt Spoil Check or other compatible mods.

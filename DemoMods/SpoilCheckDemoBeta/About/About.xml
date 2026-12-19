@@ -6,5 +6,9 @@
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>spoilcheck.mod</li>
+  </loadAfter>
   <description>Second standalone, disableable demo mod with fictional secrets for testing cross-mod interactions, inspection observation, and isolated faulty predicates.</description>
 </ModMetaData>

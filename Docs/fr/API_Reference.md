@@ -18,6 +18,9 @@ Spoil Check expose :
 | `IncompatibleVersion` | Version majeure ABI ≠ `1` ou mineure insuffisante | Avertissement unique dans le journal ; mode inactif sûr |
 | `Faulted` | Erreur inattendue lors de la liaison | Avertissement journalisé ; mode inactif sûr sans planter votre mod |
 
+### Ordre de chargement facultatif (`About/About.xml`)
+- Ajoutez `<li>spoilcheck.mod</li>` dans `<loadAfter>` de votre `About/About.xml` (en conservant vos entrées existantes), **sans jamais** le mettre dans `<modDependencies>` ni en dépendance obligatoire sur le Steam Workshop. Spoil Check se charge ainsi avant votre mod quand les deux sont actifs, sans provoquer d'avertissement de dépendance manquante lorsqu'il est absent.
+
 ### Isolation des erreurs
 - Chaque point d'entrée de `SpoilCheckAbiV1` et `SpoilCheckBridge` est protégé par un `try/catch` isolé.
 - Un prédicat `CustomPredicate` qui lève une exception est journalisé (`Log.ErrorOnce`) et automatiquement désactivé après 3 fautes sur l'occasion concernée afin de ne jamais perturber Spoil Check ni les autres mods.

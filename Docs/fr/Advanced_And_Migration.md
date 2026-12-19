@@ -91,9 +91,13 @@ SpoilCheckBridge.RegisterPhotoVisualDrawer("auteur.monmod", (map, viewRect) =>
 Cette procédure s'applique à n'importe quel mod existant utilisant la convention `Spoilers/01-DECOUVERTE.md`, `02-INDICES.md`, `03-REVELATIONS.md` :
 
 1. **Ajouter le pont** : lier `PublicBridge/SpoilCheckBridge.cs` dans le `.csproj` du mod (sans référencer `SpoilCheck.dll`).
-2. **Créer le manifeste unique** `Spoilers/spoilcheck_secrets.xml` en attribuant à chaque secret un ID stable (`packageid.slug_stable`), sa catégorie (`Discovery` / `Exploit` / `Interaction`), ses options liées éventuelles et ses textes EN/FR correspondant aux sections 01, 02 et 03.
-3. **Importer les targets MSBuild** (`SpoilCheck.CodeGen.targets`) dans le `.csproj` et lancer `dotnet build` : les `Keyed` XML jouables, `SpoilCheckManifest.g.cs` et les Markdown `01/02/03` sont générés et validés automatiquement.
-4. **Brancher l'enregistrement** : appeler `SpoilCheckManifestGenerated.RegisterAll();` dans le constructeur de votre `Mod`.
-5. **Brancher les déclencheurs** : aux points de détection existants du mod, remplacer les éventuels logs/flags ad hoc par `NotifyInstant` ou le cycle `OpenOpportunity` / `UpdateOpportunity` / `CloseOpportunity` / `CancelOpportunity`.
-6. **Brancher les options secrètes** : remplacer la lecture directe des champs de `ModSettings` secrets par `SpoilCheckBridge.GetEffective*(...)` et utiliser les helpers `DrawModSecretOptionsHeader` / `Draw*SecretOption` dans `DoSettingsWindowContents`.
-7. **Vérifier le build sans `Spoilers/`** : tester le mod sans Spoil Check (zéro erreur) puis avec Spoil Check après exclusion du dossier `Spoilers/`.
+2. **Déclarer l'ordre de chargement facultatif (`About/About.xml`)** : ajouter `<li>spoilcheck.mod</li>` dans `<loadAfter>` tout en conservant les entrées `<loadAfter>` existantes. **Ne jamais** ajouter `spoilcheck.mod` dans `<modDependencies>` ni comme élément obligatoire sur le Steam Workshop (ainsi, Spoil Check se charge avant votre mod quand les deux sont actifs, et son absence ne provoque aucun avertissement de dépendance manquante).
+3. **Créer le manifeste unique** `Spoilers/spoilcheck_secrets.xml` en attribuant à chaque secret un ID stable (`packageid.slug_stable`), sa catégorie (`Discovery` / `Exploit` / `Interaction`), ses options liées éventuelles et ses textes EN/FR correspondant aux sections 01, 02 et 03.
+4. **Importer les targets MSBuild** (`SpoilCheck.CodeGen.targets`) dans le `.csproj` et lancer `dotnet build` : les `Keyed` XML jouables, `SpoilCheckManifest.g.cs` et les Markdown `01/02/03` sont générés et validés automatiquement.
+5. **Brancher l'enregistrement** : appeler `SpoilCheckManifestGenerated.RegisterAll();` dans le constructeur de votre `Mod`.
+6. **Brancher les déclencheurs** : aux points de détection existants du mod, remplacer les éventuels logs/flags ad hoc par `NotifyInstant` ou le cycle `OpenOpportunity` / `UpdateOpportunity` / `CloseOpportunity` / `CancelOpportunity`.
+7. **Brancher les options secrètes** : remplacer la lecture directe des champs de `ModSettings` secrets par `SpoilCheckBridge.GetEffective*(...)` et utiliser les helpers `DrawModSecretOptionsHeader` / `Draw*SecretOption` dans `DoSettingsWindowContents`.
+8. **Procédure de validation avant publication** :
+   - Vérifier le **tri automatique de RimWorld** (*Auto-sort*) avec les deux mods actifs : `spoilcheck.mod` doit être placé **avant** votre mod sans avertissement.
+   - Vérifier le **tri automatique et la configuration des mods** sans Spoil Check : **aucun avertissement de dépendance manquante**, chargement sans erreur et fonctionnement nominal.
+   - Tester le mod avec Spoil Check après exclusion complète du dossier `Spoilers/`.
