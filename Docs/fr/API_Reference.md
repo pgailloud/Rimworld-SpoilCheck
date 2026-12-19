@@ -67,12 +67,12 @@ Spoil Check expose :
 bool RegisterSecret(BridgeSecretRegistration reg)
 bool RegisterOption(BridgeOptionRegistration opt)
 bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)   // v1.1 (optionnel sur v1.0)
-bool RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) // v1.1 (optionnel sur v1.0)
+void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) // v1.1 (optionnel sur v1.0)
 ```
-- **Retour** : `true` si enregistré (ou mis en file en attente d'initialisation), `false` si absent/invalide/doublon (ou si un hôte Spoil Check v1.0 ne propose pas encore l'extension v1.1).
+- **Retour (`RegisterSecret` / `RegisterOption` / `ConfigureSecretAttentiveMode`)** : `true` si enregistré/appliqué (ou mis en file en attente d'initialisation), `false` si Spoil Check est absent (`NotInstalled`), inactif, invalide, doublon ou sur un hôte ABI v1.0 ne disposant pas de `ConfigureSecretAttentiveMode`.
 - **Doublons** : un `Id` déjà enregistré déclenche un avertissement et est ignoré sans jamais écraser les données des profils.
-- **`ConfigureSecretAttentiveMode`** : configure le mode d'accumulation du niveau `Attentive` (`false` = continu par défaut, `true` = cumulatif). Peut aussi être déclaré directement dans le manifeste XML via `<AttentiveCumulative>`.
-- **`RegisterPhotoVisualDrawer`** : enregistre un callback de **rendu purement visuel** (`Action<Map, CellRect>`) invoqué durant la capture photo Waylith pour les shaders personnalisés qui ne sont pas dessinés par un `Thing` ou un `Fleck`. Spoil Check n'invoque **jamais** `MapComponentUpdate()` lors d'une photo afin de garantir l'absence totale d'effets de bord de simulation ; tout drawer fautif est isolé et auto-désactivé après 3 exceptions.
+- **`ConfigureSecretAttentiveMode`** : configure le mode d'accumulation du niveau `Attentive` (`false` = continu par défaut, `true` = cumulatif). Gère l'initialisation différée (rejoué après `RegisterSecret`), l'absence de Spoil Check et la compatibilité ABI v1.0. Peut aussi être déclaré directement dans le manifeste XML via `<AttentiveCumulative>`.
+- **`RegisterPhotoVisualDrawer`** : retourne `void` (no-op sûr si Spoil Check est absent ou en v1.0 ; mis en file si `NotYetInitialized`). Enregistre un callback de **rendu purement visuel** (`Action<Map, CellRect>`) invoqué durant la capture photo Waylith pour les shaders personnalisés qui ne sont pas dessinés par un `Thing` ou un `Fleck`. Spoil Check n'invoque **jamais** `MapComponentUpdate()` lors d'une photo afin de garantir l'absence totale d'effets de bord de simulation ; tout drawer fautif est isolé et auto-désactivé après 3 exceptions.
 
 ### Observation & opportunités
 ```csharp
@@ -85,7 +85,7 @@ void CancelOpportunity(long handle)
 - **`NotifyInstant`** : évalue immédiatement les conditions. Retourne `true` si validé. Si l'événement est observable mais non observé (hors brouillard et non déjà connu/spoilé), évalue une lettre d'occasion manquée. Pour un événement instantané, la photo automatique est immédiatement définitive.
 - **`OpenOpportunity`** : ouvre une fenêtre d'observation identifiée par un `handle > 0` (ou `0` si inactif/indisponible). Plusieurs handles du même `secretId` peuvent coexister. Tant que le handle initial d'une première découverte naturelle reste ouvert, le joueur peut reprendre manuellement la photo via le viseur 16:9.
 - **`UpdateOpportunity`** : met à jour la position/sujets/cadrage d'une occasion ouverte. Ne modifie pas la position passée figée utilisée par les lettres d'occasion manquée.
-- **`CloseOpportunity`** : termine normalement la fenêtre. Une occasion fermée ne peut jamais être validée rétroactivement. Évalue une lettre d'occasion manquée **uniquement** si l'occasion était réellement découvrable (prérequis non visuels satisfaits : hors brouillard, `CustomPredicate` vrai, témoin présent si exigé, etc.), que seule l'observation a fait défaut, et **qu'aucune autre occasion active pour le même `secretId` n'est encore ouverte**.
+- **`CloseOpportunity`** : termine normalement la fenêtre. Une occasion fermée ne peut jamais être validée rétroactivement. Évalue une lettre d'occasion manquée **uniquement** si l'occasion était réellement découvrable (prérequis non visuels satisfaits : hors brouillard, `CustomPredicate` vrai, témoin présent si exigé, etc., **et pour un secret `Attentive` : au moins `AttentiveDurationSeconds` de temps réel non masqué par un menu, y compris en pause**), que seule l'observation a fait défaut, et **qu'aucune autre occasion active pour le même `secretId` n'est encore ouverte**.
 - **`CancelOpportunity`** : annule proprement une occasion (ex. action interrompue ou contexte devenu invalide). **Ne déclenche jamais de lettre d'occasion manquée** et **ne retire jamais une découverte déjà acquise**.
 
 ### Lecture d'état et d'options effectives

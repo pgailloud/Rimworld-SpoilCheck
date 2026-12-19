@@ -15,6 +15,12 @@
 
 ## Changelog
 
+### v1.0.2 — Public Bridge / Docs Alignment & Minimum Attentive Duration (SC-06 to SC-08, T9)
+- **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)**: Exposed `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` directly on the zero-reference public bridge with deferred startup queueing (replayed after `RegisterSecret`), safe `false` fallback when Spoil Check is absent, and ABI v1.0 compatibility.
+- **SC-07 (`RegisterPhotoVisualDrawer`)**: Aligned FR/EN API documentation with the actual `void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)` signature.
+- **SC-08 (Minimum observable duration for `Attentive` opportunities)**: An opportunity requiring sustained `Attentive` observation now emits a missed-opportunity letter only if the player actually had at least `AttentiveDurationSeconds` of unobstructed real time (including while paused, suspended when menus obscure the scene) with non-visual prerequisites satisfied.
+- **T9 (`Tests/PublicBridgeDocConformance`)**: Added a dedicated compile-conformance test project consuming exclusively `PublicBridge/SpoilCheckBridge.cs` (`TreatWarningsAsErrors=true`, zero reference to `SpoilCheck.dll`) that locks every documented v1.0 and v1.1 public signature.
+
 ### v1.0.1 — Technical Consolidation (ABI / API v1.1, backwards-compatible with v1.0)
 - **SC-01 — Side-effect-free photo capture & recursion guard**:
   - Removed the `MapComponentUpdate()` loop from `WaylithPhotoCapture.RenderMapSceneForPhoto`.

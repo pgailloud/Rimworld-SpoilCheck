@@ -16,6 +16,12 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
 
 ## Historique des versions
 
+### v1.0.2 — Alignement pont public / documentation & durée minimale attentive (SC-06 à SC-08, T9)
+- **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)** : exposition directe de `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` sur le pont public sans référence DLL, avec file d'initialisation différée (rejouée après `RegisterSecret`), retour sûr `false` en l'absence de Spoil Check et compatibilité ABI v1.0.
+- **SC-07 (`RegisterPhotoVisualDrawer`)** : harmonisation des documentations FR et EN sur la signature réelle `void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)`.
+- **SC-08 (Durée minimale d'une occasion `Attentive`)** : une occasion nécessitant une observation attentive prolongée n'émet une lettre d'occasion manquée que si le joueur a effectivement disposé d'au moins `AttentiveDurationSeconds` de temps réel non masqué par un menu (y compris en pause) avec tous les prérequis non visuels satisfaits.
+- **T9 (`Tests/PublicBridgeDocConformance`)** : ajout d'un projet de test de compilation dédié consommant exclusivement `PublicBridge/SpoilCheckBridge.cs` (`TreatWarningsAsErrors=true`, zéro référence à `SpoilCheck.dll`) qui verrouille toutes les signatures publiques documentées v1.0 et v1.1.
+
 ### v1.0.1 — Consolidation technique (ABI / API v1.1, rétrocompatible v1.0)
 - **SC-01 — Capture photo sans effets de bord & garde anti-récursion** :
   - Suppression complète de l'appel à `MapComponentUpdate()` dans `WaylithPhotoCapture.RenderMapSceneForPhoto`.

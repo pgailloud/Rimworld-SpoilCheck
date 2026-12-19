@@ -31,4 +31,5 @@
   - `DemoMods/SpoilCheckDemoAlpha/` (mod témoin A : découvertes, exploit, options secrètes 1-secret et 2-secrets, scène observable + shader Waylith)
   - `DemoMods/SpoilCheckDemoBeta/` (mod témoin B)
   - `DemoMods/SpoilCheckDemoSynergy/` (mod tiers déclarant une interaction entre Alpha et Beta)
+- **Test de conformité compile-time du pont public (T9)** : `Tests/PublicBridgeDocConformance/` (compile exclusivement `PublicBridge/SpoilCheckBridge.cs` sans référence à `SpoilCheck.dll` et verrouille toutes les signatures documentées v1.0 / v1.1)
 - **Résultats des tests en jeu** : [TEST_RESULTS.md](TEST_RESULTS.md)
