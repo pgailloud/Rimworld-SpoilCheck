@@ -1,0 +1,19 @@
+# Build outputs
+bin/
+obj/
+*.user
+*.suo
+*.pdb
+
+# Local test data (isolated RimWorld saves/config/cache)
+.testdata/
+
+# Raw intermediate assets
+_art_raw/
+_scratch/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
