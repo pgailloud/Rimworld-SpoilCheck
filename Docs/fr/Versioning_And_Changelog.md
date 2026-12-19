@@ -16,6 +16,22 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
 
 ## Historique des versions
 
+### v1.0.1 — Consolidation technique (ABI / API v1.1, rétrocompatible v1.0)
+- **SC-01 — Capture photo sans effets de bord & garde anti-récursion** :
+  - Suppression complète de l'appel à `MapComponentUpdate()` dans `WaylithPhotoCapture.RenderMapSceneForPhoto`.
+  - Ajout du registre opt-in purement visuel `RegisterPhotoVisualDrawer(modPackageId, Action<Map, CellRect>)` (ABI v1.1, optionnel côté pont v1.0, auto-désactivé après 3 exceptions).
+  - Ajout d'une garde anti-récursion stricte (`PhotoCaptureScope.IsCapturing`), respect strict de `EnablePhotoCapture = false` (capture auto + viseur manuel) et fermeture automatique propre du viseur 16:9 lors d'un changement de carte ou passage en vue monde.
+- **SC-02 — Performance O(1) du pont en l'absence de Spoil Check** :
+  - `SpoilCheckBridge.EnsureBound()` retourne immédiatement en O(1) lorsque `Status == NotInstalled` (après une unique vérification différée via `LongEventHandler.ExecuteWhenFinished` pour préserver les initialisations tardives).
+  - Mise en cache du type `SpoilCheckAbiV1` lorsque `Status == NotYetInitialized` (zéro rescan d'assemblies) et ajout des diagnostics `AssemblyScanCount` et `ProbeAbiTypeCompatibility`.
+- **SC-03 — Éligibilité stricte aux lettres d'occasion manquée** :
+  - Séparation explicite des prérequis non visuels (`UnfoggedZone`, `ColonistInvolved`, `ColonyWitness`, `CustomPredicate`) et des conditions d'observation (`DirectObservation`, `Inspection`). Une lettre d'occasion manquée n'est émise que si l'occasion a été réellement découvrable et que seule l'observation a fait défaut.
+- **SC-04 — Observation attentive continue par défaut + mode cumulatif optionnel** :
+  - `AttentiveAccumulatedSeconds` est désormais **continu par défaut** (remis à zéro en cas de dézoom, déplacement hors champ, changement de carte ou brouillard), tout en restant **suspendu sans remise à zéro** lorsqu'un menu ou la carte du monde masque la scène.
+  - Ajout rétrocompatible de `<AttentiveCumulative>true|false</AttentiveCumulative>` dans le manifeste XML et de `ConfigureSecretAttentiveMode(secretId, bool cumulative)` (ABI v1.1).
+- **SC-05 — Campagne de tests renforcée** :
+  - Ajout de 21 assertions de consolidation dédiées + benchmark 100 000 appels (avec et sans Spoil Check) + sonde de version majeure incompatible (`Major = 2`) + capture hors écran sur une deuxième carte active (`Map_1`).
+
 ### v1.0.0 — Sortie initiale V1 (RimWorld 1.7 / Waylith)
 - **ABI / API v1.0** :
   - `SpoilCheckAbiV1` (signatures exclusivement primitives BCL + types RimWorld/Unity communs, sans référence DLL obligatoire).

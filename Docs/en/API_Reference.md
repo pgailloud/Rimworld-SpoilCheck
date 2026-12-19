@@ -1,4 +1,4 @@
-# Public API Reference — Spoil Check (v1.0)
+# Public API Reference — Spoil Check (v1.1)
 
 Spoil Check exposes two entry points:
 1. **Zero-Reference Bridge (`SpoilCheck.Bridge.SpoilCheckBridge`)**: Recommended for virtually all mods. Compiles without referencing `SpoilCheck.dll`. Binds via reflection to `SpoilCheck.Api.SpoilCheckAbiV1` using exclusively BCL primitives and shared RimWorld/Unity types.
@@ -13,8 +13,8 @@ Spoil Check exposes two entry points:
 |---|---|---|
 | `NotYetBound` | Initial unbound state | Triggers `EnsureBound()` on first access |
 | `Active` | Spoil Check v1.x loaded and bound | All API calls active |
-| `NotInstalled` | `SpoilCheck` assembly not loaded | Silent no-op; `GetEffective*` returns `localFallbackValue`; UI helpers render normal controls |
-| `NotYetInitialized` | Assembly found before `SpoilCheckMod` finished startup | `RegisterSecret`, `RegisterOption`, and `SubscribeEffectiveOptionsChanged` are queued and replayed automatically via `LongEventHandler.ExecuteWhenFinished` |
+| `NotInstalled` | `SpoilCheck` assembly not loaded | O(1) silent no-op (no repeated `AppDomain` assembly scans after the single deferred startup check); `GetEffective*` returns `localFallbackValue`; UI helpers render normal controls |
+| `NotYetInitialized` | Assembly found before `SpoilCheckMod` finished startup | ABI type is cached (no repeated scans); `RegisterSecret`, `RegisterOption`, `ConfigureSecretAttentiveMode`, `RegisterPhotoVisualDrawer`, and `SubscribeEffectiveOptionsChanged` are queued and replayed automatically via `LongEventHandler.ExecuteWhenFinished` |
 | `IncompatibleVersion` | ABI major ≠ `1` or minor too old | Logs a single warning and stays safely inactive |
 | `Faulted` | Unexpected reflection binding failure | Logs warning and stays safely inactive without crashing your mod |
 
@@ -48,7 +48,7 @@ Spoil Check exposes two entry points:
 - `Panoramic = 0` — Subject visible on the active map
 - `Normal = 1` *(default)* — Zoom where characters are distinguishable (`CurrentZoom <= Middle` or `RootSize <= 24.5`)
 - `Close = 2` — Close zoom (`CurrentZoom <= Close` or `RootSize <= 14.5`)
-- `Attentive = 3` — Sustained `Normal` observation for `AttentiveDurationSeconds` measured in real time (works while paused; suspended whenever menus or world view obscure the scene)
+- `Attentive = 3` — Sustained **continuous by default** `Normal` observation for `AttentiveDurationSeconds` measured in real time (works while paused; **suspended without resetting** while menus or world view obscure the scene; resets to `0` if the player zooms out, pans away, switches maps, or fog obscures the cell). Source mods may opt into **cumulative** accumulation via `<AttentiveCumulative>true</AttentiveCumulative>` or `ConfigureSecretAttentiveMode(secretId, true)`.
 - `Inspection = 4` — Voluntary selection of a subject entity
 
 ### `BridgeSecretState`
@@ -62,13 +62,17 @@ Spoil Check exposes two entry points:
 
 ## 3. Exact Signatures of `SpoilCheckBridge`
 
-### Registration
+### Registration & v1.1 Extensions
 ```csharp
 bool RegisterSecret(BridgeSecretRegistration reg)
 bool RegisterOption(BridgeOptionRegistration opt)
+bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)   // v1.1 (optional on v1.0)
+bool RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) // v1.1 (optional on v1.0)
 ```
-- **Returns**: `true` if registered (or queued pending startup), `false` if inactive, invalid, or duplicate.
+- **Returns**: `true` if registered (or queued pending startup), `false` if inactive, invalid, duplicate, or unsupported on an older v1.0 Spoil Check host.
 - **Duplicates**: Duplicate `Id`s log a warning and are ignored without ever overwriting existing profile data.
+- **`ConfigureSecretAttentiveMode`**: Configures `Attentive` timer behavior (`false` = continuous default, `true` = cumulative opt-in). Can also be declared directly in the XML manifest via `<AttentiveCumulative>`.
+- **`RegisterPhotoVisualDrawer`**: Registers a **pure-visual** callback (`Action<Map, CellRect>`) invoked during Waylith photo capture for custom shaders/meshes drawn outside `Thing` / `Fleck` layers. Spoil Check **never** runs `MapComponentUpdate()` during photography to guarantee zero gameplay side effects; faulty drawers are isolated and auto-disabled after 3 exceptions.
 
 ### Observation & Opportunities
 ```csharp
@@ -81,7 +85,7 @@ void CancelOpportunity(long handle)
 - **`NotifyInstant`**: Evaluates immediately and returns `true` if validated. Observable instant events that were missed (not fogged, not already known/spoiled, no other open opportunity) are considered for missed-opportunity letters. Auto-captured photos for instant events are immediately final.
 - **`OpenOpportunity`**: Opens an identified observation window returning `handle > 0` (`0` if inactive/unavailable). Multiple concurrent handles for the same `secretId` are supported. Manual 16:9 photo retake remains available **only** while the initial discovery opportunity stays open.
 - **`UpdateOpportunity`**: Updates live framing/subjects for an open handle without altering the fixed past event cell used for missed-opportunity letters.
-- **`CloseOpportunity`**: Normal completion. A closed handle can never be validated retroactively. Evaluates missed-opportunity letters only if not validated, not cancelled, and **no other valid opportunity for the same `secretId` remains open**.
+- **`CloseOpportunity`**: Normal completion. A closed handle can never be validated retroactively. Evaluates missed-opportunity letters **only** when the opportunity was genuinely discoverable (all required non-visual prerequisites met, e.g. unfogged, `CustomPredicate` satisfied, witness present), observation alone was missing, and **no other valid opportunity for the same `secretId` remains open**.
 - **`CancelOpportunity`**: Clean cancellation (e.g., aborted event). **Never** sends a missed-opportunity letter and **never** revokes an already-acquired discovery.
 
 ### Effective Options & State Queries

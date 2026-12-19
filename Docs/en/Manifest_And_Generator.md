@@ -31,6 +31,8 @@ To eliminate drift between personal `01 / 02 / 03` spoiler notes and playable in
       <CombineMode>AllOf</CombineMode>
       <ObservationLevel>Normal</ObservationLevel>
       <AttentiveDurationSeconds>1.5</AttentiveDurationSeconds>
+      <!-- Optional (default: false = continuous attentive observation; true = cumulative) -->
+      <AttentiveCumulative>false</AttentiveCumulative>
       <ObservableAfterAction>false</ObservableAfterAction>
       <AllowMissedOpportunityLetter>true</AllowMissedOpportunityLetter>
       <LinkedOptions>

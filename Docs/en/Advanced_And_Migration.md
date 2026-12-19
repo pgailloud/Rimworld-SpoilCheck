@@ -67,7 +67,25 @@ public override void FinalizeInit()
 
 ---
 
-## 4. Short Migration Checklist for an Existing 01/02/03 Mod
+## 4. Rendering Custom Off-Thing Visual Effects in Photos (Zero Side Effects)
+
+For safety, Spoil Check **never invokes `MapComponentUpdate()`** during photo capture so third-party simulation logic can never re-run (including while paused). Vanilla and modded `Thing`s, `Fleck`s, `MapDrawer` layers, weather, and `GameCondition` visuals are captured automatically.
+
+If your mod draws a custom shader/mesh directly inside a `MapComponent` (outside `Thing` or `Fleck`) and you want it visible in Polaroid photos, register a pure-visual callback (API v1.1):
+
+```csharp
+SpoilCheckBridge.RegisterPhotoVisualDrawer("author.mymod", (map, viewRect) =>
+{
+    map.GetComponent<MapComponent_MyMod>()?.DrawPureVisuals(viewRect);
+});
+```
+
+- The callback must remain **strictly visual** (`Graphics.DrawMesh` / `GenDraw` only — no simulation state mutation).
+- Faults are isolated per mod and auto-disabled after 3 exceptions.
+
+---
+
+## 5. Short Migration Checklist for an Existing 01/02/03 Mod
 
 1. Link `PublicBridge/SpoilCheckBridge.cs` in your `.csproj` (no `SpoilCheck.dll` reference).
 2. Create `Spoilers/spoilcheck_secrets.xml` with stable IDs (`packageid.stable_slug`), categories, linked options, and your 01/02/03 texts in English & French.

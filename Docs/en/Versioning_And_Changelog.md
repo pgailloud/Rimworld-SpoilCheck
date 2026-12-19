@@ -15,6 +15,22 @@
 
 ## Changelog
 
+### v1.0.1 — Technical Consolidation (ABI / API v1.1, backwards-compatible with v1.0)
+- **SC-01 — Side-effect-free photo capture & recursion guard**:
+  - Removed the `MapComponentUpdate()` loop from `WaylithPhotoCapture.RenderMapSceneForPhoto`.
+  - Added opt-in pure-visual drawer registration `RegisterPhotoVisualDrawer(modPackageId, Action<Map, CellRect>)` (ABI v1.1, optional on v1.0 hosts, isolated and auto-disabled after 3 exceptions).
+  - Added strict re-entrancy guard (`PhotoCaptureScope.IsCapturing`), strict enforcement of `EnablePhotoCapture = false` (auto capture and manual viewfinder), and automatic clean closing of the 16:9 viewfinder on map switch or world view transition.
+- **SC-02 — O(1) bridge performance without Spoil Check**:
+  - `SpoilCheckBridge.EnsureBound()` now returns in O(1) when `Status == NotInstalled` (after a single deferred check via `LongEventHandler.ExecuteWhenFinished` to preserve late initialization).
+  - Cached the resolved `SpoilCheckAbiV1` type during `NotYetInitialized` (zero repeated `AppDomain` scans) and added `AssemblyScanCount` + `ProbeAbiTypeCompatibility` diagnostics.
+- **SC-03 — Strict missed-opportunity letter eligibility**:
+  - Separated non-visual prerequisites (`UnfoggedZone`, `ColonistInvolved`, `ColonyWitness`, `CustomPredicate`) from visual observation checks (`DirectObservation`, `Inspection`). Missed-opportunity letters now trigger only when the opportunity was genuinely discoverable and observation alone was missing.
+- **SC-04 — Continuous default attentive observation + optional cumulative mode**:
+  - `AttentiveAccumulatedSeconds` is now **continuous by default** (resets on zoom-out, panning away, map change, or fog), while still **suspending without resetting** whenever menus or world view obscure the scene.
+  - Added backwards-compatible `<AttentiveCumulative>true|false</AttentiveCumulative>` manifest option and `ConfigureSecretAttentiveMode(secretId, bool cumulative)` (ABI v1.1).
+- **SC-05 — Strengthened QA coverage**:
+  - Added 21 dedicated consolidation assertions + 100,000-call bridge benchmarks (with and without Spoil Check) + incompatible major version (`Major = 2`) handshake probe + offscreen capture on a second active map (`Map_1`).
+
 ### v1.0.0 — Initial V1 Release (RimWorld 1.7 / Waylith)
 - **ABI / API v1.0**:
   - Primitive-only cross-assembly `SpoilCheckAbiV1` + standalone `PublicBridge/SpoilCheckBridge.cs` with explicit `BridgeStatus`, deferred startup registration queue, version checks, and per-call/predicate fault isolation.

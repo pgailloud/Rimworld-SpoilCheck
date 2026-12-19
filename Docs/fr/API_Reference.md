@@ -1,4 +1,4 @@
-# Référence complète de l'API publique — Spoil Check (v1.0)
+# Référence complète de l'API publique — Spoil Check (v1.1)
 
 Spoil Check expose :
 1. **Le pont zéro-référence (`SpoilCheck.Bridge.SpoilCheckBridge`)** : recommandé pour 99 % des mods. Aucun lien de compilation vers `SpoilCheck.dll`. Communique avec l'ABI primitive `SpoilCheck.Api.SpoilCheckAbiV1` uniquement par types BCL et types RimWorld/Unity communs.
@@ -13,8 +13,8 @@ Spoil Check expose :
 |---|---|---|
 | `NotYetBound` | Liaison pas encore tentée | Déclenche `EnsureBound()` au premier accès |
 | `Active` | Spoil Check v1.x initialisé et lié | Tous les appels sont actifs |
-| `NotInstalled` | Assembly `SpoilCheck` absent | *No-op* silencieux ; `GetEffective*` renvoie `localFallbackValue` ; les helpers UI affichent vos contrôles normaux |
-| `NotYetInitialized` | Assembly présent mais `SpoilCheckMod` pas encore prêt | Les appels `RegisterSecret`, `RegisterOption` et `SubscribeEffectiveOptionsChanged` sont mis en file et rejoués automatiquement via `LongEventHandler.ExecuteWhenFinished` |
+| `NotInstalled` | Assembly `SpoilCheck` absent | *No-op* silencieux en O(1) (aucun parcours répété des assemblies après la vérification différée unique de démarrage) ; `GetEffective*` renvoie `localFallbackValue` ; les helpers UI affichent vos contrôles normaux |
+| `NotYetInitialized` | Assembly présent mais `SpoilCheckMod` pas encore prêt | Type ABI mis en cache (sans reparcourir les assemblies) ; les appels `RegisterSecret`, `RegisterOption`, `ConfigureSecretAttentiveMode`, `RegisterPhotoVisualDrawer` et `SubscribeEffectiveOptionsChanged` sont mis en file et rejoués automatiquement via `LongEventHandler.ExecuteWhenFinished` |
 | `IncompatibleVersion` | Version majeure ABI ≠ `1` ou mineure insuffisante | Avertissement unique dans le journal ; mode inactif sûr |
 | `Faulted` | Erreur inattendue lors de la liaison | Avertissement journalisé ; mode inactif sûr sans planter votre mod |
 
@@ -48,7 +48,7 @@ Spoil Check expose :
 - `Panoramic = 0` — Sujet visible sur la bonne carte active
 - `Normal = 1` *(défaut)* — Zoom permettant de distinguer les personnages (`CurrentZoom <= Middle` ou `RootSize <= 24.5`)
 - `Close = 2` — Zoom rapproché (`CurrentZoom <= Close` ou `RootSize <= 14.5`)
-- `Attentive = 3` — Zoom `Normal` maintenu pendant `AttentiveDurationSeconds` en temps réel (fonctionne en pause, suspendu si un menu masque la scène)
+- `Attentive = 3` — Zoom `Normal` maintenu de façon **continue par défaut** pendant `AttentiveDurationSeconds` en temps réel (fonctionne en pause ; **suspendu sans remise à zéro** quand un menu ou la carte du monde masque la scène ; remis à zéro si le joueur dézoome, déplace la caméra hors sujet, change de carte ou si la zone redevient embrumée). Un mod peut opter pour un mode **cumulatif** via `<AttentiveCumulative>true</AttentiveCumulative>` ou `ConfigureSecretAttentiveMode(secretId, true)`.
 - `Inspection = 4` — Sélection volontaire de l'entité concernée
 
 ### `BridgeSecretState`
@@ -62,13 +62,17 @@ Spoil Check expose :
 
 ## 3. Signatures exactes de `SpoilCheckBridge`
 
-### Enregistrement
+### Enregistrement & extensions v1.1
 ```csharp
 bool RegisterSecret(BridgeSecretRegistration reg)
 bool RegisterOption(BridgeOptionRegistration opt)
+bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)   // v1.1 (optionnel sur v1.0)
+bool RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) // v1.1 (optionnel sur v1.0)
 ```
-- **Retour** : `true` si enregistré (ou mis en file en attente d'initialisation), `false` si absent/invalide/doublon.
+- **Retour** : `true` si enregistré (ou mis en file en attente d'initialisation), `false` si absent/invalide/doublon (ou si un hôte Spoil Check v1.0 ne propose pas encore l'extension v1.1).
 - **Doublons** : un `Id` déjà enregistré déclenche un avertissement et est ignoré sans jamais écraser les données des profils.
+- **`ConfigureSecretAttentiveMode`** : configure le mode d'accumulation du niveau `Attentive` (`false` = continu par défaut, `true` = cumulatif). Peut aussi être déclaré directement dans le manifeste XML via `<AttentiveCumulative>`.
+- **`RegisterPhotoVisualDrawer`** : enregistre un callback de **rendu purement visuel** (`Action<Map, CellRect>`) invoqué durant la capture photo Waylith pour les shaders personnalisés qui ne sont pas dessinés par un `Thing` ou un `Fleck`. Spoil Check n'invoque **jamais** `MapComponentUpdate()` lors d'une photo afin de garantir l'absence totale d'effets de bord de simulation ; tout drawer fautif est isolé et auto-désactivé après 3 exceptions.
 
 ### Observation & opportunités
 ```csharp
@@ -81,7 +85,7 @@ void CancelOpportunity(long handle)
 - **`NotifyInstant`** : évalue immédiatement les conditions. Retourne `true` si validé. Si l'événement est observable mais non observé (hors brouillard et non déjà connu/spoilé), évalue une lettre d'occasion manquée. Pour un événement instantané, la photo automatique est immédiatement définitive.
 - **`OpenOpportunity`** : ouvre une fenêtre d'observation identifiée par un `handle > 0` (ou `0` si inactif/indisponible). Plusieurs handles du même `secretId` peuvent coexister. Tant que le handle initial d'une première découverte naturelle reste ouvert, le joueur peut reprendre manuellement la photo via le viseur 16:9.
 - **`UpdateOpportunity`** : met à jour la position/sujets/cadrage d'une occasion ouverte. Ne modifie pas la position passée figée utilisée par les lettres d'occasion manquée.
-- **`CloseOpportunity`** : termine normalement la fenêtre. Une occasion fermée ne peut jamais être validée rétroactivement. Si non validée **et qu'aucune autre occasion active pour le même `secretId` n'est encore ouverte**, évalue une lettre d'occasion manquée.
+- **`CloseOpportunity`** : termine normalement la fenêtre. Une occasion fermée ne peut jamais être validée rétroactivement. Évalue une lettre d'occasion manquée **uniquement** si l'occasion était réellement découvrable (prérequis non visuels satisfaits : hors brouillard, `CustomPredicate` vrai, témoin présent si exigé, etc.), que seule l'observation a fait défaut, et **qu'aucune autre occasion active pour le même `secretId` n'est encore ouverte**.
 - **`CancelOpportunity`** : annule proprement une occasion (ex. action interrompue ou contexte devenu invalide). **Ne déclenche jamais de lettre d'occasion manquée** et **ne retire jamais une découverte déjà acquise**.
 
 ### Lecture d'état et d'options effectives

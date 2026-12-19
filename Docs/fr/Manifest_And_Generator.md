@@ -33,6 +33,8 @@ Pour garantir une **source de vérité unique** sans divergence entre vos notes 
       <CombineMode>AllOf</CombineMode>
       <ObservationLevel>Normal</ObservationLevel>
       <AttentiveDurationSeconds>1.5</AttentiveDurationSeconds>
+      <!-- Optionnel (défaut : false = observation attentive continue ; true = cumulative) -->
+      <AttentiveCumulative>false</AttentiveCumulative>
       <ObservableAfterAction>false</ObservableAfterAction>
       <AllowMissedOpportunityLetter>true</AllowMissedOpportunityLetter>
       <LinkedOptions>

@@ -68,7 +68,25 @@ Un même secret peut avoir plusieurs occasions ouvertes en parallèle (ex. deux 
 
 ---
 
-## 4. Procédure courte : migrer un GeMiniMod existant (fichiers 01 / 02 / 03)
+## 4. Rendu d'effets visuels personnalisés dans les photos (sans effets de bord)
+
+Par sécurité, Spoil Check **n'invoque jamais `MapComponentUpdate()`** lors d'une capture photographique (afin de ne jamais réexécuter de logique métier ni provoquer d'effets de bord en pause). Les `Thing`, `Fleck`, couches `MapDrawer`, météo et `GameCondition` sont automatiquement capturés.
+
+Si votre mod dessine un effet visuel/shader personnalisé directement depuis un `MapComponent` (en dehors des `Thing` ou `Fleck`) et souhaite qu'il apparaisse sur les photos Polaroid, enregistrez un callback de rendu purement visuel (API v1.1) :
+
+```csharp
+SpoilCheckBridge.RegisterPhotoVisualDrawer("auteur.monmod", (map, viewRect) =>
+{
+    map.GetComponent<MapComponent_MonMod>()?.DrawPureVisuals(viewRect);
+});
+```
+
+- Votre callback doit rester **strictement visuel** (`Graphics.DrawMesh` / `GenDraw` uniquement, aucune mutation d'état de jeu).
+- Il est isolé par un `try/catch` dédié et automatiquement désactivé après 3 exceptions.
+
+---
+
+## 5. Procédure courte : migrer un GeMiniMod existant (fichiers 01 / 02 / 03)
 
 Cette procédure s'applique à n'importe quel mod existant utilisant la convention `Spoilers/01-DECOUVERTE.md`, `02-INDICES.md`, `03-REVELATIONS.md` :
 
