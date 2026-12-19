@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <SoundDef>
+    <defName>SpoilCheck_Shutter</defName>
+    <maxSimultaneous>2</maxSimultaneous>
+    <subSounds>
+      <li>
+        <onCamera>True</onCamera>
+        <grains>
+          <li Class="AudioGrain_Clip">
+            <clipPath>SpoilCheck/SpoilCheck_Shutter</clipPath>
+          </li>
+        </grains>
+        <volumeRange>32~38</volumeRange>
+        <pitchRange>0.97~1.03</pitchRange>
+      </li>
+    </subSounds>
+  </SoundDef>
+
+  <SoundDef>
+    <defName>SpoilCheck_PaperSlide</defName>
+    <maxSimultaneous>2</maxSimultaneous>
+    <subSounds>
+      <li>
+        <onCamera>True</onCamera>
+        <grains>
+          <li Class="AudioGrain_Clip">
+            <clipPath>SpoilCheck/SpoilCheck_PaperSlide</clipPath>
+          </li>
+        </grains>
+        <volumeRange>26~32</volumeRange>
+        <pitchRange>0.96~1.04</pitchRange>
+      </li>
+    </subSounds>
+  </SoundDef>
+</Defs>

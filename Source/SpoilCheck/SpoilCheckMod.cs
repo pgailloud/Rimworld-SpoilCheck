@@ -1,0 +1,148 @@
+using System;
+using HarmonyLib;
+using SpoilCheck.Core;
+using SpoilCheck.Photo;
+using SpoilCheck.Profiles;
+using UnityEngine;
+using Verse;
+
+namespace SpoilCheck
+{
+    public sealed class SpoilCheckSettings : ModSettings
+    {
+        // Photo & Polaroid animation settings
+        public bool EnablePhotoCapture = true;
+        public bool EnablePolaroidAnimation = true;
+        public bool PolaroidFixedPosition = false;
+        public float PolaroidPresentationSeconds = 2.2f;
+        public bool EnableColorDevelopment = true;
+        public bool EnableFlash = true;
+        public bool EnableSounds = true;
+        public bool PlayAnimationWhilePaused = true;
+
+        // Missed opportunity settings
+        public bool EnableMissedOpportunityLetters = true;
+        public SnarkLevel MissedSnarkLevel = SnarkLevel.Mysterious;
+        public bool MissedUseSoberTone = false;
+        public float MissedGlobalCooldownHours = 12f;
+        public float MissedPerSecretCooldownDays = 5f;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref EnablePhotoCapture, "enablePhotoCapture", true);
+            Scribe_Values.Look(ref EnablePolaroidAnimation, "enablePolaroidAnimation", true);
+            Scribe_Values.Look(ref PolaroidFixedPosition, "polaroidFixedPosition", false);
+            Scribe_Values.Look(ref PolaroidPresentationSeconds, "polaroidPresentationSeconds", 2.2f);
+            Scribe_Values.Look(ref EnableColorDevelopment, "enableColorDevelopment", true);
+            Scribe_Values.Look(ref EnableFlash, "enableFlash", true);
+            Scribe_Values.Look(ref EnableSounds, "enableSounds", true);
+            Scribe_Values.Look(ref PlayAnimationWhilePaused, "playAnimationWhilePaused", true);
+
+            Scribe_Values.Look(ref EnableMissedOpportunityLetters, "enableMissedOpportunityLetters", true);
+            Scribe_Values.Look(ref MissedSnarkLevel, "missedSnarkLevel", SnarkLevel.Mysterious);
+            Scribe_Values.Look(ref MissedUseSoberTone, "missedUseSoberTone", false);
+            Scribe_Values.Look(ref MissedGlobalCooldownHours, "missedGlobalCooldownHours", 12f);
+            Scribe_Values.Look(ref MissedPerSecretCooldownDays, "missedPerSecretCooldownDays", 5f);
+        }
+    }
+
+    public sealed class SpoilCheckMod : Mod
+    {
+        public static SpoilCheckSettings Settings { get; private set; }
+        public static bool IsInitialized { get; private set; }
+
+        private Vector2 settingsScroll;
+        private PhotoDiskStats cachedPhotoStats;
+        private float lastPhotoStatsRefreshTime = -100f;
+
+        public SpoilCheckMod(ModContentPack content) : base(content)
+        {
+            Settings = GetSettings<SpoilCheckSettings>();
+            var harmony = new Harmony("spoilcheck.mod");
+            harmony.PatchAll();
+
+            ProfileManager.EnsureGlobalLoaded();
+            IsInitialized = true;
+            Log.Message("[SpoilCheck] Initialized API v1.0 for RimWorld 1.7 / Waylith.");
+        }
+
+        public override string SettingsCategory() => "Spoil Check";
+
+        public override void DoSettingsWindowContents(Rect inRect)
+        {
+            if (Time.realtimeSinceStartup - lastPhotoStatsRefreshTime > 2.0f)
+            {
+                cachedPhotoStats = PhotoStorage.ComputeDiskStats();
+                lastPhotoStatsRefreshTime = Time.realtimeSinceStartup;
+            }
+
+            Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, 640f);
+            Widgets.BeginScrollView(inRect, ref settingsScroll, viewRect);
+            var listing = new Listing_Standard();
+            listing.Begin(viewRect);
+
+            // Section 1: Photography & Polaroid Animation
+            listing.Label("SpoilCheck_Settings_SectionPhoto".Translate().Resolve());
+            listing.GapLine(4f);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnablePhotoCapture".Translate().Resolve(), ref Settings.EnablePhotoCapture);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnablePolaroidAnim".Translate().Resolve(), ref Settings.EnablePolaroidAnimation);
+            listing.CheckboxLabeled("SpoilCheck_Settings_PolaroidFixedPos".Translate().Resolve(), ref Settings.PolaroidFixedPosition);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnableColorDev".Translate().Resolve(), ref Settings.EnableColorDevelopment);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnableFlash".Translate().Resolve(), ref Settings.EnableFlash);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnableSounds".Translate().Resolve(), ref Settings.EnableSounds);
+            listing.CheckboxLabeled("SpoilCheck_Settings_PlayWhilePaused".Translate().Resolve(), ref Settings.PlayAnimationWhilePaused);
+
+            listing.Label("SpoilCheck_Settings_PresentationDuration".Translate(Settings.PolaroidPresentationSeconds.ToString("0.0")).Resolve());
+            Settings.PolaroidPresentationSeconds = listing.Slider(Settings.PolaroidPresentationSeconds, 0.5f, 5.0f);
+
+            // Photo disk statistics & Open folder button (NO automatic deletion of orphan photos in V1)
+            listing.Gap(6f);
+            string statsLine = "SpoilCheck_Settings_PhotoDiskStats".Translate(
+                cachedPhotoStats.PhotoCount,
+                PhotoStorage.FormatBytes(cachedPhotoStats.TotalBytes)).Resolve();
+            listing.Label(statsLine);
+            if (listing.ButtonText("SpoilCheck_Settings_OpenPhotosFolder".Translate().Resolve()))
+            {
+                PhotoStorage.OpenPhotosFolder();
+            }
+
+            listing.Gap(12f);
+
+            // Section 2: Missed Opportunity Letters
+            listing.Label("SpoilCheck_Settings_SectionMissed".Translate().Resolve());
+            listing.GapLine(4f);
+            listing.CheckboxLabeled("SpoilCheck_Settings_EnableMissed".Translate().Resolve(), ref Settings.EnableMissedOpportunityLetters);
+            listing.CheckboxLabeled("SpoilCheck_Settings_MissedSober".Translate().Resolve(), ref Settings.MissedUseSoberTone);
+
+            if (listing.ButtonText("SpoilCheck_Settings_SnarkLevel".Translate(GetSnarkLabel(Settings.MissedSnarkLevel)).Resolve()))
+            {
+                var opts = new System.Collections.Generic.List<FloatMenuOption>();
+                foreach (SnarkLevel lvl in Enum.GetValues(typeof(SnarkLevel)))
+                {
+                    var captured = lvl;
+                    opts.Add(new FloatMenuOption(GetSnarkLabel(captured), () => Settings.MissedSnarkLevel = captured));
+                }
+                Find.WindowStack.Add(new FloatMenu(opts));
+            }
+
+            listing.Label("SpoilCheck_Settings_MissedGlobalCooldown".Translate(Settings.MissedGlobalCooldownHours.ToString("0.#")).Resolve());
+            Settings.MissedGlobalCooldownHours = listing.Slider(Settings.MissedGlobalCooldownHours, 0f, 72f);
+
+            listing.Label("SpoilCheck_Settings_MissedPerSecretCooldown".Translate(Settings.MissedPerSecretCooldownDays.ToString("0.#")).Resolve());
+            Settings.MissedPerSecretCooldownDays = listing.Slider(Settings.MissedPerSecretCooldownDays, 0f, 30f);
+
+            listing.End();
+            Widgets.EndScrollView();
+        }
+
+        private static string GetSnarkLabel(SnarkLevel lvl) => lvl switch
+        {
+            SnarkLevel.Ruthless => "SpoilCheck_Snark_Ruthless".Translate().Resolve(),
+            SnarkLevel.Mysterious => "SpoilCheck_Snark_Mysterious".Translate().Resolve(),
+            SnarkLevel.Compassionate => "SpoilCheck_Snark_Compassionate".Translate().Resolve(),
+            SnarkLevel.Generous => "SpoilCheck_Snark_Generous".Translate().Resolve(),
+            _ => lvl.ToString()
+        };
+    }
+}

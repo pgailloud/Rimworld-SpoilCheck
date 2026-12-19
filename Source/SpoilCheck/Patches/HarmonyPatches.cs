@@ -1,0 +1,57 @@
+using HarmonyLib;
+using RimWorld;
+using SpoilCheck.Observation;
+using SpoilCheck.Options;
+using SpoilCheck.Photo;
+using SpoilCheck.Polaroid;
+using SpoilCheck.Profiles;
+using Verse;
+
+namespace SpoilCheck.Patches
+{
+    [HarmonyPatch(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootUpdate))]
+    internal static class Patch_UIRootPlay_Update
+    {
+        private static void Postfix()
+        {
+            ObservationManager.UpdateActiveOpportunitiesRealtime();
+            PolaroidOverlayController.UpdateRealtime();
+        }
+    }
+
+    [HarmonyPatch(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI))]
+    internal static class Patch_UIRootPlay_OnGUI
+    {
+        private static void Postfix()
+        {
+            WaylithPhotoCapture.ViewfinderOnGUI();
+            PolaroidOverlayController.OnGUI();
+        }
+    }
+
+    [HarmonyPatch(typeof(CameraDriver), nameof(CameraDriver.CurrentViewRect), MethodType.Getter)]
+    internal static class Patch_CameraDriver_CurrentViewRect
+    {
+        private static bool Prefix(ref CellRect __result)
+        {
+            if (PhotoCaptureScope.IsCapturing)
+            {
+                __result = PhotoCaptureScope.CaptureViewRect;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(GenScene), nameof(GenScene.GoToMainMenu))]
+    internal static class Patch_GenScene_GoToMainMenu
+    {
+        private static void Prefix()
+        {
+            ObservationManager.ResetRuntimeState();
+            PolaroidOverlayController.ResetRuntimeState();
+            ProfileManager.ResetViewedProfileToActive();
+            SecretOptionsEngine.NotifyEffectiveOptionsChanged();
+        }
+    }
+}

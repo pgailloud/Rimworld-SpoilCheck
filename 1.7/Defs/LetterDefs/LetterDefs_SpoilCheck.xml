@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <LetterDef>
+    <defName>SpoilCheck_DiscoveryLetter</defName>
+    <color>(185, 225, 175)</color>
+    <flashColor>(230, 250, 215)</flashColor>
+    <flashInterval>30</flashInterval>
+    <arriveSound>LetterArrive_Good</arriveSound>
+    <letterClass>SpoilCheck.UI.ChoiceLetter_SpoilCheckDiscovery</letterClass>
+  </LetterDef>
+
+  <LetterDef>
+    <defName>SpoilCheck_SpoiledEncounterLetter</defName>
+    <color>(205, 200, 185)</color>
+    <flashColor>(215, 210, 195)</flashColor>
+    <flashInterval>60</flashInterval>
+    <arriveSound>LetterArrive</arriveSound>
+    <letterClass>SpoilCheck.UI.ChoiceLetter_SpoilCheckDiscovery</letterClass>
+  </LetterDef>
+
+  <LetterDef>
+    <defName>SpoilCheck_MissedLetter</defName>
+    <color>(210, 195, 155)</color>
+    <flashColor>(230, 215, 175)</flashColor>
+    <flashInterval>45</flashInterval>
+    <arriveSound>LetterArrive</arriveSound>
+    <letterClass>SpoilCheck.UI.ChoiceLetter_SpoilCheckMissed</letterClass>
+  </LetterDef>
+</Defs>

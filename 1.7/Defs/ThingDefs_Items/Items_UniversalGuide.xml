@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThingDef ParentName="ResourceBase">
+    <defName>SpoilCheck_UniversalGuide</defName>
+    <label>universal field guide</label>
+    <description>A weathered pocket compendium of strange rimworld phenomena and scribbled field observations. Consuming one from the Spoil Check tab permanently unlocks the search guide for a single hidden secret in the active colony profile—without forfeiting your right to capture a first-discovery photograph. Cannot be crafted or purchased; found only as loot.</description>
+    <graphicData>
+      <texPath>Things/Item/UniversalGuide/UniversalGuide</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+    </graphicData>
+    <soundInteract>Standard_Drop</soundInteract>
+    <soundDrop>Standard_Drop</soundDrop>
+    <stackLimit>10</stackLimit>
+    <healthAffectsPrice>false</healthAffectsPrice>
+    <tradeability>None</tradeability>
+    <statBases>
+      <MaxHitPoints>60</MaxHitPoints>
+      <MarketValue>180</MarketValue>
+      <Mass>0.4</Mass>
+      <Flammability>0.8</Flammability>
+      <DeteriorationRate>1.5</DeteriorationRate>
+    </statBases>
+    <thingCategories>
+      <li>ItemsMisc</li>
+    </thingCategories>
+    <thingSetMakerTags>
+      <li>SpoilCheck_GuideLoot</li>
+    </thingSetMakerTags>
+  </ThingDef>
+</Defs>

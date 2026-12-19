@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Spoil Check Demo Alpha (Whispering Cap)</name>
+  <author>GeMiniMods</author>
+  <packageId>spoilcheck.demo.alpha</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <description>Standalone, disableable demonstration mod with purely fictional secrets for testing Spoil Check (zero hard dependency on SpoilCheck.dll).</description>
+</ModMetaData>

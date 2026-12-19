@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <MainButtonDef>
+    <defName>SpoilCheck_MainTab</defName>
+    <label>spoil check</label>
+    <description>Inspect secret discoveries, field guides, Polaroid memories, and cross-mod interactions.</description>
+    <tabWindowClass>SpoilCheck.UI.MainTabWindow_SpoilCheck</tabWindowClass>
+    <workerClass>SpoilCheck.UI.MainButtonWorker_SpoilCheck</workerClass>
+    <order>88</order>
+    <validWithoutMap>true</validWithoutMap>
+    <closesWorldView>false</closesWorldView>
+  </MainButtonDef>
+</Defs>

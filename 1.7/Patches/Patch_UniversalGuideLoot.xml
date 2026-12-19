@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- Ancient Temple / Ancient Danger (Core): 25% chance for 1 Universal Field Guide -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingSetMakerDef[defName="MapGen_AncientTempleContents"]/root/options</xpath>
+    <value>
+      <li>
+        <chance>0.25</chance>
+        <thingSetMaker Class="ThingSetMaker_Count">
+          <fixedParams>
+            <filter>
+              <thingDefs>
+                <li>SpoilCheck_UniversalGuide</li>
+              </thingDefs>
+            </filter>
+            <countRange>1~1</countRange>
+          </fixedParams>
+        </thingSetMaker>
+      </li>
+    </value>
+  </Operation>
+
+  <!-- Ancient Complex Room Loot (Core RandomOption): weight-based entry for 1 Universal Field Guide -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingSetMakerDef[defName="MapGen_AncientComplexRoomLoot_Default"]/root/options</xpath>
+    <value>
+      <li>
+        <weight>0.35</weight>
+        <thingSetMaker Class="ThingSetMaker_Count">
+          <fixedParams>
+            <filter>
+              <thingDefs>
+                <li>SpoilCheck_UniversalGuide</li>
+              </thingDefs>
+            </filter>
+            <countRange>1~1</countRange>
+          </fixedParams>
+        </thingSetMaker>
+      </li>
+    </value>
+  </Operation>
+
+  <!-- Outpost / Site Default Stockpile (Core): 18% chance for 1 Universal Field Guide -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingSetMakerDef[defName="MapGen_DefaultStockpile"]/root/options</xpath>
+    <value>
+      <li>
+        <chance>0.18</chance>
+        <thingSetMaker Class="ThingSetMaker_Count">
+          <fixedParams>
+            <filter>
+              <thingDefs>
+                <li>SpoilCheck_UniversalGuide</li>
+              </thingDefs>
+            </filter>
+            <countRange>1~1</countRange>
+          </fixedParams>
+        </thingSetMaker>
+      </li>
+    </value>
+  </Operation>
+
+  <!-- Prison Cell Stockpile (Core): 12% chance for 1 Universal Field Guide -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingSetMakerDef[defName="MapGen_PrisonCellStockpile"]/root/options</xpath>
+    <value>
+      <li>
+        <chance>0.12</chance>
+        <thingSetMaker Class="ThingSetMaker_Count">
+          <fixedParams>
+            <filter>
+              <thingDefs>
+                <li>SpoilCheck_UniversalGuide</li>
+              </thingDefs>
+            </filter>
+            <countRange>1~1</countRange>
+          </fixedParams>
+        </thingSetMaker>
+      </li>
+    </value>
+  </Operation>
+
+  <!-- Standard Quest Rewards (Core): low-frequency option for 1~2 Universal Field Guides -->
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/ThingSetMakerDef[defName="Reward_ItemsStandard"]/root/options/li[1]/thingSetMaker/options</xpath>
+    <value>
+      <li>
+        <weight>0.8</weight>
+        <thingSetMaker Class="ThingSetMaker_Count">
+          <fixedParams>
+            <filter>
+              <thingDefs>
+                <li>SpoilCheck_UniversalGuide</li>
+              </thingDefs>
+            </filter>
+            <countRange>1~2</countRange>
+          </fixedParams>
+        </thingSetMaker>
+      </li>
+    </value>
+  </Operation>
+</Patch>

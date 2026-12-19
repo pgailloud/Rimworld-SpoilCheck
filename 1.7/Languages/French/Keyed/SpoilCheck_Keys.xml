@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Profils -->
+  <SpoilCheck_GlobalProfileDefaultName>Profil global</SpoilCheck_GlobalProfileDefaultName>
+  <SpoilCheck_LocalProfileDefaultName>Profil de colonie</SpoilCheck_LocalProfileDefaultName>
+  <SpoilCheck_UI_ProfileLocalLabel>Local : {0}</SpoilCheck_UI_ProfileLocalLabel>
+  <SpoilCheck_UI_ProfileGlobalLabel>Global : {0}</SpoilCheck_UI_ProfileGlobalLabel>
+  <SpoilCheck_UI_ViewingGlobalBanner>Consultation du profil global — la partie active reste régie par le profil local « {0} ». Cette consultation ne modifie aucun réglage de la colonie.</SpoilCheck_UI_ViewingGlobalBanner>
+  <SpoilCheck_UI_CopyProfiles>Copier les profils...</SpoilCheck_UI_CopyProfiles>
+  <SpoilCheck_UI_CopyRequiresGame>Chargez ou démarrez une partie pour copier les trouvailles entre le profil local et le profil global.</SpoilCheck_UI_CopyRequiresGame>
+  <SpoilCheck_UI_CopyLocalToGlobal>Copier Local → Global...</SpoilCheck_UI_CopyLocalToGlobal>
+  <SpoilCheck_UI_CopyGlobalToLocal>Copier Global → Local...</SpoilCheck_UI_CopyGlobalToLocal>
+  <SpoilCheck_UI_CopyPreviewTitle>Aperçu de la copie entre profils</SpoilCheck_UI_CopyPreviewTitle>
+  <SpoilCheck_UI_CopyPreviewBody>Copier de « {0} » vers « {1} » ?\n\n• Nouvelles fiches ajoutées : {2}\n• Promotions en Découvert : {3}\n• Promotions en Spoiled ! : {4}\n• Dates de première rencontre ajoutées : {5}\n• Photos de découverte copiées : {6}\n• Découvertes naturelles de destination préservées : {7}\n• Statuts déjà spoilés de destination préservés : {8}\n\nRemarque : les valeurs personnalisées des options secrètes ne sont jamais copiées entre profils.</SpoilCheck_UI_CopyPreviewBody>
+  <SpoilCheck_UI_CopyDone>{0} mise(s) à jour copiée(s) dans le profil « {1} ».</SpoilCheck_UI_CopyDone>
+
+  <!-- États, catégories & tri -->
+  <SpoilCheck_State_Hidden>Caché</SpoilCheck_State_Hidden>
+  <SpoilCheck_State_HintObtained>Indice obtenu</SpoilCheck_State_HintObtained>
+  <SpoilCheck_State_Discovered>Découvert</SpoilCheck_State_Discovered>
+  <SpoilCheck_State_Spoiled>Spoiled !</SpoilCheck_State_Spoiled>
+  <SpoilCheck_State_SpoiledAndEncountered>Spoiled ! et rencontré</SpoilCheck_State_SpoiledAndEncountered>
+
+  <SpoilCheck_Category_Discovery>Découvertes</SpoilCheck_Category_Discovery>
+  <SpoilCheck_Category_Exploit>Exploits</SpoilCheck_Category_Exploit>
+  <SpoilCheck_Category_Interaction>Interactions</SpoilCheck_Category_Interaction>
+
+  <SpoilCheck_Sort_Title>Titre</SpoilCheck_Sort_Title>
+  <SpoilCheck_Sort_State>État</SpoilCheck_Sort_State>
+  <SpoilCheck_Sort_Date>Date</SpoilCheck_Sort_Date>
+  <SpoilCheck_Sort_Category>Catégorie</SpoilCheck_Sort_Category>
+
+  <!-- Interface principale -->
+  <SpoilCheck_UI_ProgressSummary>Naturelles : {0}/{3}  ·  Connus : {1}/{3}  ·  Rencontrés : {2}/{3}</SpoilCheck_UI_ProgressSummary>
+  <SpoilCheck_UI_Search>Recherche :</SpoilCheck_UI_Search>
+  <SpoilCheck_UI_SortBy>Tri : {0}</SpoilCheck_UI_SortBy>
+  <SpoilCheck_UI_AvailableGuides>Guides accessibles : {0}</SpoilCheck_UI_AvailableGuides>
+  <SpoilCheck_UI_FilterAllStates>Tous les états</SpoilCheck_UI_FilterAllStates>
+  <SpoilCheck_UI_FilterAllCategories>Toutes les catégories</SpoilCheck_UI_FilterAllCategories>
+  <SpoilCheck_UI_NoSecretsMatch>Aucun secret ne correspond aux filtres actuels.</SpoilCheck_UI_NoSecretsMatch>
+  <SpoilCheck_UI_SelectSecretPrompt>Sélectionnez un secret pour afficher sa fiche.</SpoilCheck_UI_SelectSecretPrompt>
+  <SpoilCheck_UI_SectionHint>Guide de recherche / Indice</SpoilCheck_UI_SectionHint>
+  <SpoilCheck_UI_SectionReveal>Explication complète</SpoilCheck_UI_SectionReveal>
+  <SpoilCheck_UI_FirstEncounterDate>Première rencontre : {0}</SpoilCheck_UI_FirstEncounterDate>
+  <SpoilCheck_UI_PolaroidCaption>Première découverte le {0}</SpoilCheck_UI_PolaroidCaption>
+  <SpoilCheck_UI_ClickToEnlargePhoto>Cliquer pour agrandir la photographie</SpoilCheck_UI_ClickToEnlargePhoto>
+
+  <!-- Guides & confirmations anti-spoiler -->
+  <SpoilCheck_UI_UseGuideButton>Débloquer l'indice avec un guide ({0} disponible(s))</SpoilCheck_UI_UseGuideButton>
+  <SpoilCheck_UI_UseGuideTitle>Consommer un Guide universel</SpoilCheck_UI_UseGuideTitle>
+  <SpoilCheck_UI_ConfirmUseGuide>Consommer 1 Guide universel (sur {1} accessible(s) sur cette carte) pour débloquer définitivement l'indice de « {0} » dans le profil de la colonie ?\n\nVous conserverez le droit à la découverte naturelle et à la photo Polaroid.</SpoilCheck_UI_ConfirmUseGuide>
+  <SpoilCheck_UI_GuideConsumedSuccess>Indice débloqué pour « {0} ».</SpoilCheck_UI_GuideConsumedSuccess>
+  <SpoilCheck_UI_NoGuideAvailable>Aucun Guide universel accessible sur la carte active.</SpoilCheck_UI_NoGuideAvailable>
+  <SpoilCheck_UI_SpoilHintButton>Lire l'indice malgré tout (passe en Spoiled !)</SpoilCheck_UI_SpoilHintButton>
+  <SpoilCheck_UI_SpoilRevealButton>Lire l'explication complète (passe en Spoiled !)</SpoilCheck_UI_SpoilRevealButton>
+  <SpoilCheck_ConfirmSpoilerTitle>Confirmation de spoiler</SpoilCheck_ConfirmSpoilerTitle>
+  <SpoilCheck_UI_ConfirmSpoilerText>Révéler « {0} » dans le profil « {1} » le marquera définitivement comme « Spoiled ! » dans ce profil.\n\nAucune photo de première découverte ni animation Polaroid ne sera enregistrée pour ce secret dans ce profil. Continuer ?</SpoilCheck_UI_ConfirmSpoilerText>
+
+  <SpoilCheck_GuideError_NoActiveGame>Une partie doit être active pour consommer un Guide universel.</SpoilCheck_GuideError_NoActiveGame>
+  <SpoilCheck_GuideError_InvalidSecret>Ce secret n'est plus enregistré.</SpoilCheck_GuideError_InvalidSecret>
+  <SpoilCheck_GuideError_AlreadyUnlocked>L'indice ou l'explication de ce secret est déjà débloqué.</SpoilCheck_GuideError_AlreadyUnlocked>
+  <SpoilCheck_GuideError_NoGuideStock>Aucun Guide universel accessible n'est disponible sur la carte active. Rien n'a été consommé.</SpoilCheck_GuideError_NoGuideStock>
+  <SpoilCheck_GuideError_ConsumeFailed>Impossible de consommer le Guide universel. Rien n'a été révélé.</SpoilCheck_GuideError_ConsumeFailed>
+
+  <!-- Lettres -->
+  <SpoilCheck_Letter_DiscoveryLabel>Découverte : {0}</SpoilCheck_Letter_DiscoveryLabel>
+  <SpoilCheck_Letter_DiscoveryText>Vous venez de découvrir un phénomène caché : « {0} » ({1}).\n\nPremière découverte le {2}. Ouvrez sa fiche Spoil Check pour consulter l'explication complète et votre Polaroid souvenir.</SpoilCheck_Letter_DiscoveryText>
+  <SpoilCheck_Letter_SpoiledEncounterLabel>Rencontré : {0}</SpoilCheck_Letter_SpoiledEncounterLabel>
+  <SpoilCheck_Letter_SpoiledEncounterText>Vous avez désormais rencontré « {0} » en jeu. Ce secret ayant déjà été révélé volontairement, seule la date de première rencontre a été enregistrée.</SpoilCheck_Letter_SpoiledEncounterText>
+  <SpoilCheck_Letter_OpenCard>Ouvrir la fiche Spoil Check</SpoilCheck_Letter_OpenCard>
+  <SpoilCheck_Letter_RetakePhoto>Reprendre la photo</SpoilCheck_Letter_RetakePhoto>
+
+  <!-- Viseur manuel 16:9 -->
+  <SpoilCheck_Viewfinder_Capture>Capturer (16:9)</SpoilCheck_Viewfinder_Capture>
+  <SpoilCheck_Viewfinder_Updated>Photo de première découverte mise à jour.</SpoilCheck_Viewfinder_Updated>
+  <SpoilCheck_Viewfinder_Failed>Capture impossible ; la photo précédente a été conservée.</SpoilCheck_Viewfinder_Failed>
+  <SpoilCheck_Viewfinder_Expired>L'occasion initiale est terminée ; la photo est désormais définitive.</SpoilCheck_Viewfinder_Expired>
+
+  <!-- Occasions manquées -->
+  <SpoilCheck_Letter_MissedLabel>Quelque chose vous a échappé...</SpoilCheck_Letter_MissedLabel>
+  <SpoilCheck_Missed_Humor_1>Ouuuppss… Tu viens de rater quelque chose.</SpoilCheck_Missed_Humor_1>
+  <SpoilCheck_Missed_Humor_2>Un clin d'œil et c'est fini ! Quelque chose d'étrange vient de se produire hors de votre regard.</SpoilCheck_Missed_Humor_2>
+  <SpoilCheck_Missed_Humor_3>Une belle surprise vient de vous filer sous le nez. Peut-être la prochaine fois !</SpoilCheck_Missed_Humor_3>
+  <SpoilCheck_Missed_Humor_4>La Bordure vient de vous jouer un tour discret dans votre dos.</SpoilCheck_Missed_Humor_4>
+  <SpoilCheck_Missed_Sober>Un événement secret observable s'est achevé sans avoir été observé.</SpoilCheck_Missed_Sober>
+  <SpoilCheck_Missed_GroupedCount>({0} occasions manquées regroupées.)</SpoilCheck_Missed_GroupedCount>
+  <SpoilCheck_Missed_ModHint>Mod concerné : {0}</SpoilCheck_Missed_ModHint>
+  <SpoilCheck_Missed_ModAndTitleHint>Mod concerné : {0}\nTitre : {1}</SpoilCheck_Missed_ModAndTitleHint>
+
+  <!-- Helpers options secrètes -->
+  <SpoilCheck_Settings_ProfileBanner_Local>Les options secrètes ci-dessous s'appliquent au profil actif de la colonie : {0}</SpoilCheck_Settings_ProfileBanner_Local>
+  <SpoilCheck_Settings_ProfileBanner_MainMenu>Aperçu au menu principal : les options secrètes ci-dessous utilisent le profil global « {0} ». Chaque colonie conserve son profil local isolé.</SpoilCheck_Settings_ProfileBanner_MainMenu>
+  <SpoilCheck_Settings_AllSecretOptionsVisible>Toutes les options secrètes de ce mod sont déjà visibles</SpoilCheck_Settings_AllSecretOptionsVisible>
+  <SpoilCheck_Settings_RevealAllSecretOptions>Révéler toutes les options secrètes ({0} secret(s) inconnu(s) passeront en Spoiled !)</SpoilCheck_Settings_RevealAllSecretOptions>
+  <SpoilCheck_Settings_LockedOptionRow>Option secrète verrouillée ({0} secret(s) lié(s) inconnu(s))</SpoilCheck_Settings_LockedOptionRow>
+  <SpoilCheck_Settings_RevealButton>Révéler...</SpoilCheck_Settings_RevealButton>
+  <SpoilCheck_Settings_ConfirmRevealSingle>Révéler cette option marquera {0} secret(s) lié(s) encore inconnu(s) comme « Spoiled ! » dans le profil « {1} ». Les autres secrets restent intacts. Continuer ?</SpoilCheck_Settings_ConfirmRevealSingle>
+  <SpoilCheck_Settings_ConfirmRevealGroup>Révéler toutes les options secrètes de ce mod marquera {0} secret(s) lié(s) encore inconnu(s) comme « Spoiled ! » dans le profil « {1} ». Les autres secrets restent intacts. Continuer ?</SpoilCheck_Settings_ConfirmRevealGroup>
+
+  <!-- Paramètres du mod Spoil Check -->
+  <SpoilCheck_Settings_SectionPhoto>Photographies et animation Polaroid</SpoilCheck_Settings_SectionPhoto>
+  <SpoilCheck_Settings_EnablePhotoCapture>Activer les photographies automatiques de première découverte</SpoilCheck_Settings_EnablePhotoCapture>
+  <SpoilCheck_Settings_EnablePolaroidAnim>Activer l'animation Polaroid (désactiver conserve tout de même la photo)</SpoilCheck_Settings_EnablePolaroidAnim>
+  <SpoilCheck_Settings_PolaroidFixedPos>Toujours faire apparaître le Polaroid à une position fixe</SpoilCheck_Settings_PolaroidFixedPos>
+  <SpoilCheck_Settings_EnableColorDev>Effet de développement progressif des couleurs</SpoilCheck_Settings_EnableColorDev>
+  <SpoilCheck_Settings_EnableFlash>Flash photographique localisé</SpoilCheck_Settings_EnableFlash>
+  <SpoilCheck_Settings_EnableSounds>Effets sonores (obturateur et glissement de papier)</SpoilCheck_Settings_EnableSounds>
+  <SpoilCheck_Settings_PlayWhilePaused>Jouer l'animation Polaroid en pause</SpoilCheck_Settings_PlayWhilePaused>
+  <SpoilCheck_Settings_PresentationDuration>Durée de présentation : {0} s</SpoilCheck_Settings_PresentationDuration>
+  <SpoilCheck_Settings_PhotoDiskStats>Photographies enregistrées : {0}  ·  Espace disque occupé : {1}</SpoilCheck_Settings_PhotoDiskStats>
+  <SpoilCheck_Settings_OpenPhotosFolder>Ouvrir le dossier des photographies</SpoilCheck_Settings_OpenPhotosFolder>
+
+  <SpoilCheck_Settings_SectionMissed>Lettres d'occasions manquées</SpoilCheck_Settings_SectionMissed>
+  <SpoilCheck_Settings_EnableMissed>Activer les lettres d'occasions manquées</SpoilCheck_Settings_EnableMissed>
+  <SpoilCheck_Settings_MissedSober>Utiliser une formulation sobre plutôt qu'humoristique</SpoilCheck_Settings_MissedSober>
+  <SpoilCheck_Settings_SnarkLevel>Degré de sournoiserie : {0}</SpoilCheck_Settings_SnarkLevel>
+  <SpoilCheck_Snark_Ruthless>Impitoyable (message seul)</SpoilCheck_Snark_Ruthless>
+  <SpoilCheck_Snark_Mysterious>Mystérieux (lieu de l'événement)</SpoilCheck_Snark_Mysterious>
+  <SpoilCheck_Snark_Compassionate>Compatissant (lieu et mod)</SpoilCheck_Snark_Compassionate>
+  <SpoilCheck_Snark_Generous>Généreux (lieu, mod et titre énigmatique)</SpoilCheck_Snark_Generous>
+  <SpoilCheck_Settings_MissedGlobalCooldown>Délai global entre deux lettres : {0} heure(s) en jeu</SpoilCheck_Settings_MissedGlobalCooldown>
+  <SpoilCheck_Settings_MissedPerSecretCooldown>Délai par secret : {0} jour(s) en jeu</SpoilCheck_Settings_MissedPerSecretCooldown>
+</LanguageData>
