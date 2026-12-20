@@ -15,6 +15,19 @@
 
 ## Changelog
 
+### v1.1.0 — V1.1 Update (ABI / API v1.2, backwards-compatible with v1.0 / v1.1)
+- **Part A — Universal Field Guide Spawn Frequency (`0–500%`, default `100%`)**:
+  - Added baseline-driven, non-cumulative `UniversalGuideLootController` targeting strictly loot entries that exclusively produce `SpoilCheck_UniversalGuide` (with reference deduplication, effective immediately on future loot rolls without restarting).
+  - Dynamic scroll height in Spoil Check mod settings, full EN/FR localization, and `Laurient.SpoilCheck` packageId alignment.
+- **Part B — v1.2 Secret Options, Presets, Formatting & Voluntary Migration**:
+  - Added `ConfigureOptionMetadata`, `SetUnlockedBool/Int/Float/String`, `ResetUnlockedOption`, `ResetUnlockedOptionsForMod`, `ReportStandaloneOptionValue`, `TryImportStandaloneOption`, `ImportUnlockedStandaloneOptionsForMod`.
+  - Added `BridgeFloatDisplayMode` (`Raw`, `PercentRatio`, `PercentDirect`, `Multiplier`) and zero-`CS0121` struct overloads (`BridgeFloatOptionFormat`, `BridgeIntOptionFormat`) supporting configurable step, localized EN/FR formatting/punctuation, standalone tooltips, sober locked-customization notice, and voluntary import (per-option + grouped confirmation with live re-validation).
+- **Part C — Discovery Conditions, Dependencies & Diagnostics**:
+  - Added `<AnyRequiredMods>` (OR logic alongside `<RequiredMods>`, properly integrated with `Interaction`) and `<PrerequisiteFlags>` (explicit mandatory AND gate before `ObservationFlags`), with safe degradation on older v1.0/v1.1 hosts (refused with warning rather than silently dropping restrictions).
+  - Added `SubscribeBridgeReady`, `GetActiveOpportunityCount`, and `GetActiveOpportunitySecretIds`.
+- **Part D — `SpoilCheckTextGen` v1.1.0**:
+  - Preserved checkboxes by stable ID in `01-DECOUVERTE.md`, collapsible `<details>` in `02`/`03`, aggregated stats, optional `<Metadata>` and developer-only `<DevNotes>` (strictly excluded from shipped game files), strict 3-tier confidentiality, and community builds without a local clone (`<SpoilCheckSkipCodeGen>`).
+
 ### v1.0.2 — Public Bridge / Docs Alignment & Minimum Attentive Duration (SC-06 to SC-08, T9)
 - **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)**: Exposed `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` directly on the zero-reference public bridge with deferred startup queueing (replayed after `RegisterSecret`), safe `false` fallback when Spoil Check is absent, and ABI v1.0 compatibility.
 - **SC-07 (`RegisterPhotoVisualDrawer`)**: Aligned FR/EN API documentation with the actual `void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)` signature.

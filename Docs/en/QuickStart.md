@@ -1,4 +1,4 @@
-# Quick Start Guide — Spoil Check (API v1)
+# Quick Start Guide — Spoil Check (API v1.2)
 
 Integrate **Spoil Check** into any RimWorld 1.7 mod in **5 minutes** with **zero compile-time reference to `SpoilCheck.dll`**. When a player does not install Spoil Check, your mod continues running identically, with zero errors and no secret notifications.
 
@@ -102,7 +102,8 @@ Import the shared MSBuild target at the bottom of your `.csproj` (complete minim
     <Reference Include="Assembly-CSharp"><HintPath>$(RimWorldDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityStubs"><HintPath>$(RimWorldDir)\UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
+  <!-- Conditional import enabling community builds without a local Spoil Check clone -->
+  <Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" Condition="Exists('path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets')" />
 </Project>
 ```
 
@@ -167,10 +168,22 @@ float potency = SpoilCheckBridge.GetEffectiveFloat(
     modDefault: 15f,
     localFallbackValue: Settings.FallbackPotency);
 
-// Inside DoSettingsWindowContents(Rect inRect):
+// Inside DoSettingsWindowContents(Rect inRect) — v1.2 struct overload (step, localized formatting, standalone tooltip & voluntary import):
 SpoilCheckBridge.DrawModSecretOptionsHeader(listing, "author.mymod");
-SpoilCheckBridge.DrawFloatSecretOption(listing, "author.mymod.spark_potency",
-    "Hidden Spark Potency (%)", ref Settings.FallbackPotency, 5f, 100f, "0", "%");
+SpoilCheckBridge.DrawFloatSecretOption(
+    listing,
+    "author.mymod.spark_potency",
+    "Hidden Spark Potency",
+    ref Settings.FallbackPotency,
+    min: 5f,
+    max: 100f,
+    new BridgeFloatOptionFormat
+    {
+        Step = 5f,
+        DisplayMode = BridgeFloatDisplayMode.PercentDirect,
+        Format = "0",
+        FallbackTooltip = "Adjusts hidden spark potency."
+    });
 ```
 
 See the complete standalone compilable project in [`Examples/MinimalIntegration/`](../../Examples/MinimalIntegration/).

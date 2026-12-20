@@ -16,6 +16,19 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
 
 ## Historique des versions
 
+### v1.1.0 — Mise à jour V1.1 (ABI / API v1.2, rétrocompatible v1.0 / v1.1)
+- **Volet A — Fréquence d'apparition des Guides universels (`0–500 %`, défaut `100 %`)** :
+  - Ajout du réglage global non cumulatif basé sur des baselines immuables (`UniversalGuideLootController`), ne ciblant strictement que les entrées de butin produisant exclusivement `SpoilCheck_UniversalGuide` (avec déduplication par référence, effectif immédiatement sans redémarrer la partie).
+  - Hauteur dynamique de la fenêtre de paramètres de Spoil Check + traductions EN/FR complètes + standardisation `Laurient.SpoilCheck`.
+- **Volet B — Options secrètes v1.2, préréglages, formatage & migration volontaire** :
+  - Ajout de `ConfigureOptionMetadata`, `SetUnlockedBool/Int/Float/String`, `ResetUnlockedOption`, `ResetUnlockedOptionsForMod`, `ReportStandaloneOptionValue`, `TryImportStandaloneOption`, `ImportUnlockedStandaloneOptionsForMod`.
+  - Ajout de `BridgeFloatDisplayMode` (`Raw`, `PercentRatio`, `PercentDirect`, `Multiplier`) et des surcharges `struct` sans ambiguïté `CS0121` (`BridgeFloatOptionFormat`, `BridgeIntOptionFormat`) avec pas configurable, formatage/ponctuation localisés EN/FR, infobulles en mode autonome, avis sobre pour options verrouillées personnalisées et import volontaire (par option + groupé avec revalidation à la confirmation).
+- **Volet C — Conditions de découverte, dépendances & diagnostics** :
+  - Ajout de `<AnyRequiredMods>` (OU logique, combiné à `<RequiredMods>` et géré proprement avec `Interaction`) et `<PrerequisiteFlags>` (ET obligatoire explicite avant `ObservationFlags`), avec dégradation sûre sur anciens hôtes v1.0/v1.1 (refus documenté plutôt qu'enregistrement sans restrictions).
+  - Ajout de `SubscribeBridgeReady`, `GetActiveOpportunityCount` et `GetActiveOpportunitySecretIds`.
+- **Volet D — `SpoilCheckTextGen` v1.1.0** :
+  - Cases à cocher préservées par identifiant stable dans `01-DECOUVERTE.md`, sections repliables `<details>` dans `02`/`03`, statistiques agrégées, `<Metadata>` et `<DevNotes>` (strictement exclus du jeu), respect strict des 3 niveaux de confidentialité, et compilation communautaire sans clone local (`<SpoilCheckSkipCodeGen>`).
+
 ### v1.0.2 — Alignement pont public / documentation & durée minimale attentive (SC-06 à SC-08, T9)
 - **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)** : exposition directe de `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` sur le pont public sans référence DLL, avec file d'initialisation différée (rejouée après `RegisterSecret`), retour sûr `false` en l'absence de Spoil Check et compatibilité ABI v1.0.
 - **SC-07 (`RegisterPhotoVisualDrawer`)** : harmonisation des documentations FR et EN sur la signature réelle `void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer)`.

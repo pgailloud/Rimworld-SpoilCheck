@@ -1,8 +1,8 @@
-# Intégration avancée & migration d'un mod existant (01 / 02 / 03)
+# Intégration avancée, bonnes pratiques & migration (API v1.2)
 
 ---
 
-## 1. Déclarer une interaction intermods depuis un mod tiers
+## 1. Déclarer une interaction intermods (y compris avec `<AnyRequiredMods>`)
 
 Un mod tiers (`mod_c`) peut déclarer une interaction impliquant `mod_a` et `mod_b` **sans modifier `mod_a` ni `mod_b`** :
 
@@ -14,90 +14,129 @@ Un mod tiers (`mod_c`) peut déclarer une interaction impliquant `mod_a` et `mod
   </RelatedMods>
   <RequiredMods>
     <li>auteur.mod_a</li>
-    <li>auteur.mod_b</li>
   </RequiredMods>
+  <!-- Optionnel v1.2 : si mod_b existe en plusieurs variantes/forks (règle OU) -->
+  <AnyRequiredMods>
+    <li>auteur.mod_b</li>
+    <li>auteur.mod_b_continued</li>
+  </AnyRequiredMods>
   ...
 </Secret>
 ```
 
-- L'interaction apparaît dans la collection dédiée **Interactions** (progression indépendante) **et** en référence dans les vues de `mod_a` et `mod_b`.
-- L'ajout de cette interaction ne réduit jamais le pourcentage de la collection principale de `mod_a` ou `mod_b`.
-- Un seul état, une seule date, un seul guide et une seule photo sont stockés pour `auteur.mod_c.synergie_ab`.
-- Si `mod_b` est désactivé, l'interaction est exclue de la progression mais son historique reste intact dans le profil si `mod_b` est réactivé ultérieurement.
+- Pour `Interaction`, tous les `<RelatedMods>` sont exigés **sauf** ceux déclarés dans `<AnyRequiredMods>`, qui fonctionnent en **OU** entre eux (au moins un actif).
+- Si un mod requis est désactivé, l'interaction est exclue de la progression mais son historique reste intact dans le profil si le mod revient ultérieurement.
 
 ---
 
-## 2. Rétablir une occasion toujours valide après sauvegarde et rechargement
+## 2. Restauration fiable des fenêtres après sauvegarde et rechargement
 
-Les handles retournés par `OpenOpportunity` sont des identifiants mémoire de session (non sérialisés directement par Spoil Check afin d'éviter toute fausse lettre d'occasion manquée au chargement).
+Les handles retournés par `OpenOpportunity` sont des identifiants mémoire de session : lors du chargement d'une partie, `SpoilCheckGameComponent.LoadedGame()` réinitialise proprement les opportunités actives en mémoire afin d'éviter toute fuite ou fausse lettre d'occasion manquée.
 
-Si votre mécanique possède un état persistant (un `Hediff`, un `ThingComp`, un `MapComponent` ou un `Lord`) qui reste **toujours observable après rechargement**, suivez cette procédure :
+Pour éviter toute course d'ordre d'exécution entre votre `GameComponent` / `MapComponent` et `SpoilCheckGameComponent.LoadedGame()`, suivez impérativement ce patron :
 
-1. **Sérialisez** votre propre état métier (ex. `ActiveSceneCell` ou `IsActive` dans `ExposeData()`).
-2. **Ne sérialisez pas** le `long handle` Spoil Check (remettez-le à `0` au chargement).
-3. Dans **`MapComponent.FinalizeInit()`**, **`GameComponent.LoadedGame()`** ou **`ThingComp.PostSpawnSetup(respawningAfterLoad: true)`**, rouvrez l'occasion si l'état métier est toujours actif :
+1. **Sérialisez** votre état métier dans `ExposeData()` (ex. cellule, phase active, sujet).
+2. **Ne sérialisez jamais** le `long handle` Spoil Check (remettez-le à `0` au chargement).
+3. Dans **`GameComponent.LoadedGame()`**, planifiez la réouverture via **`LongEventHandler.ExecuteWhenFinished(...)`** (après que tous les `LoadedGame()` et l'initialisation différée du pont ont terminé) :
 
 ```csharp
-public override void FinalizeInit()
+public override void LoadedGame()
 {
-    base.FinalizeInit();
-    if (IsPhenomenonStillActive && activeHandle == 0)
+    base.LoadedGame();
+    LongEventHandler.ExecuteWhenFinished(() =>
     {
-        activeHandle = SpoilCheckBridge.OpenOpportunity("auteur.monmod.mon_secret", new BridgeOpportunityContext
+        SpoilCheckBridge.SubscribeBridgeReady(() =>
         {
-            Map = map,
-            FocusCell = phenomenonCell,
-            Subjects = currentSubjects,
-            FramingRadiusCells = 4.5f
+            RestoreStillObservableOpportunities();
         });
-    }
+    });
 }
 ```
 
-- Si le secret avait déjà été découvert avant la sauvegarde, `OpenOpportunity` ne redéclenchera ni notification ni nouvelle photo.
-- Si l'événement est interrompu avant son terme (ex. cible détruite ou annulée), appelez `SpoilCheckBridge.CancelOpportunity(activeHandle)` plutôt que `CloseOpportunity` pour éviter une fausse lettre d'occasion manquée.
+- Ouvrez une occasion **uniquement au moment où son contenu est réellement observable** (ne pré-ouvrez pas une fenêtre 10 minutes avant l'apparition visuelle du phénomène).
+- Si un événement est interrompu ou devient invalide avant d'avoir été observable, appelez `SpoilCheckBridge.CancelOpportunity(handle)` plutôt que `CloseOpportunity(handle)`.
+- En QA ou mode développeur, utilisez `SpoilCheckBridge.GetActiveOpportunityCount("auteur.monmod")` et `GetActiveOpportunitySecretIds("auteur.monmod")` pour détecter immédiatement toute fenêtre oubliée ouverte.
 
 ---
 
-## 3. Occasions simultanées
+## 3. Captures multicartes et paramètre `map` dans `RegisterPhotoVisualDrawer`
 
-Un même secret peut avoir plusieurs occasions ouvertes en parallèle (ex. deux créatures réalisant la même action à deux endroits de la carte) :
-- Conservez un `handle` distinct par instance.
-- Si l'instance 1 se ferme (`CloseOpportunity(h1)`) alors que l'instance 2 (`h2`) est encore ouverte, Spoil Check **n'envoie pas** prématurément de lettre d'occasion manquée.
-- Si les deux instances sont validées dans la même frame, Spoil Check garantit strictement **une seule découverte, une seule notification, une seule photo et une seule animation Polaroid**.
+Spoil Check **n'invoque jamais `MapComponentUpdate()`** lors d'une photo (zéro effet de bord). Les `Thing`, `Fleck`, couches `MapDrawer`, météo et `GameCondition` sont capturés automatiquement.
 
----
-
-## 4. Rendu d'effets visuels personnalisés dans les photos (sans effets de bord)
-
-Par sécurité, Spoil Check **n'invoque jamais `MapComponentUpdate()`** lors d'une capture photographique (afin de ne jamais réexécuter de logique métier ni provoquer d'effets de bord en pause). Les `Thing`, `Fleck`, couches `MapDrawer`, météo et `GameCondition` sont automatiquement capturés.
-
-Si votre mod dessine un effet visuel/shader personnalisé directement depuis un `MapComponent` (en dehors des `Thing` ou `Fleck`) et souhaite qu'il apparaisse sur les photos Polaroid, enregistrez un callback de rendu purement visuel (API v1.1) :
+Si votre mod dessine un shader/mesh personnalisé hors `Thing`/`Fleck` via `RegisterPhotoVisualDrawer(modPackageId, Action<Map, CellRect>)` :
 
 ```csharp
 SpoilCheckBridge.RegisterPhotoVisualDrawer("auteur.monmod", (map, viewRect) =>
 {
-    map.GetComponent<MapComponent_MonMod>()?.DrawPureVisuals(viewRect);
+    // IMPORTANT : utilisez TOUJOURS le paramètre `map`, JAMAIS `Find.CurrentMap` !
+    // Une capture hors écran peut photographier une seconde colonie active (Map_1)
+    // alors que la caméra du joueur se trouve sur Map_0.
+    map?.GetComponent<MapComponent_MonMod>()?.DrawPureVisuals(viewRect);
 });
 ```
 
-- Votre callback doit rester **strictement visuel** (`Graphics.DrawMesh` / `GenDraw` uniquement, aucune mutation d'état de jeu).
-- Il est isolé par un `try/catch` dédié et automatiquement désactivé après 3 exceptions.
+- N'utilisez **jamais** `Find.CurrentMap` à l'intérieur du callback : utilisez strictement le paramètre `map` fourni.
+- Gardez le callback strictement visuel (`Graphics.DrawMesh` / `GenDraw` uniquement, aucune mutation d'état).
 
 ---
 
-## 5. Procédure courte : migrer un GeMiniMod existant (fichiers 01 / 02 / 03)
+## 4. Préréglages développeurs et dimensionnement dynamique des fenêtres d'options
 
-Cette procédure s'applique à n'importe quel mod existant utilisant la convention `Spoilers/01-DECOUVERTE.md`, `02-INDICES.md`, `03-REVELATIONS.md` :
+### Implémenter un préréglage sans altérer les options verrouillées
+Utilisez `SetUnlocked*` et `ResetUnlockedOptionsForMod` (API v1.2) : chaque appel vérifie le profil actif, l'état déverrouillé, le type déclaré et les bornes `[Min, Max]` / `Step` et ignore silencieusement toute option encore verrouillée :
 
-1. **Ajouter le pont** : lier `PublicBridge/SpoilCheckBridge.cs` dans le `.csproj` du mod (sans référencer `SpoilCheck.dll`).
-2. **Déclarer l'ordre de chargement facultatif (`About/About.xml`)** : ajouter `<li>Laurient.SpoilCheck</li>` dans `<loadAfter>` tout en conservant les entrées `<loadAfter>` existantes. **Ne jamais** ajouter `Laurient.SpoilCheck` dans `<modDependencies>` ni comme élément obligatoire sur le Steam Workshop (ainsi, Spoil Check se charge avant votre mod quand les deux sont actifs, et son absence ne provoque aucun avertissement de dépendance manquante).
-3. **Créer le manifeste unique** `Spoilers/spoilcheck_secrets.xml` en attribuant à chaque secret un ID stable (`packageid.slug_stable`), sa catégorie (`Discovery` / `Exploit` / `Interaction`), ses options liées éventuelles et ses textes EN/FR correspondant aux sections 01, 02 et 03.
-4. **Importer les targets MSBuild** (`SpoilCheck.CodeGen.targets`) dans le `.csproj` et lancer `dotnet build` : les `Keyed` XML jouables, `SpoilCheckManifest.g.cs` et les Markdown `01/02/03` sont générés et validés automatiquement.
-5. **Brancher l'enregistrement** : appeler `SpoilCheckManifestGenerated.RegisterAll();` dans le constructeur de votre `Mod`.
-6. **Brancher les déclencheurs** : aux points de détection existants du mod, remplacer les éventuels logs/flags ad hoc par `NotifyInstant` ou le cycle `OpenOpportunity` / `UpdateOpportunity` / `CloseOpportunity` / `CancelOpportunity`.
-7. **Brancher les options secrètes** : remplacer la lecture directe des champs de `ModSettings` secrets par `SpoilCheckBridge.GetEffective*(...)` et utiliser les helpers `DrawModSecretOptionsHeader` / `Draw*SecretOption` dans `DoSettingsWindowContents`.
-8. **Procédure de validation avant publication** :
-   - Vérifier le **tri automatique de RimWorld** (*Auto-sort*) avec les deux mods actifs : `Laurient.SpoilCheck` doit être placé **avant** votre mod sans avertissement.
-   - Vérifier le **tri automatique et la configuration des mods** sans Spoil Check : **aucun avertissement de dépendance manquante**, chargement sans erreur et fonctionnement nominal.
-   - Tester le mod avec Spoil Check après exclusion complète du dossier `Spoilers/`.
+```csharp
+// Exemple de préréglage "Difficile" : seules les options déjà déverrouillées sont modifiées !
+SpoilCheckBridge.SetUnlockedFloat("auteur.monmod.intensite", 0.75f);
+SpoilCheckBridge.SetUnlockedBool("auteur.monmod.mode_avance", true);
+
+// Bouton "Réinitialiser les options secrètes déverrouillées" :
+int resetCount = SpoilCheckBridge.ResetUnlockedOptionsForMod("auteur.monmod");
+```
+
+### Dimensionnement dynamique de `DoSettingsWindowContents`
+La hauteur réelle d'un écran de paramètres varie selon le nombre d'options verrouillées vs déverrouillées, la présence du bandeau d'avis sobre et des boutons d'import volontaire. **Ne codez jamais une hauteur fixe de `ScrollView`** : mémorisez `listing.CurHeight` d'une frame à l'autre :
+
+```csharp
+private float lastViewHeight = 500f;
+
+public override void DoSettingsWindowContents(Rect inRect)
+{
+    Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, Mathf.Max(inRect.height, lastViewHeight));
+    Widgets.BeginScrollView(inRect, ref scrollPos, viewRect);
+    var listing = new Listing_Standard();
+    listing.Begin(viewRect);
+    // ... vos contrôles + DrawModSecretOptionsHeader + Draw*SecretOption ...
+    lastViewHeight = listing.CurHeight + 24f;
+    listing.End();
+    Widgets.EndScrollView();
+}
+```
+
+---
+
+## 5. Désinstallation de Spoil Check & limites des découvertes rétroactives
+
+- **Sauvegarde réenregistrée après désinstallation de Spoil Check** : si un joueur retire `Laurient.SpoilCheck`, charge une sauvegarde et la **réenregistre**, RimWorld ignore le `SpoilCheckGameComponent` absent et ses données locales ne seront plus écrites dans cette nouvelle sauvegarde. En revanche, le **profil global** (`SpoilCheck_Global.xml`) et les **photographies PNG** sur disque restent totalement intacts ; une réinstallation ultérieure permet de recopier manuellement le profil global vers le profil local.
+- **Limites des découvertes rétroactives dans une partie existante** : ajouter Spoil Check (ou un mod compatible) au milieu d'une colonie déjà avancée ne peut pas rejouer rétroactivement des événements ponctuels passés dont le mod source n'a pas conservé de trace. En revanche, pour une mécanique à état persistant toujours observable (structure, hediff, phénomène actif), rouvrir l'occasion via `LoadedGame()` + `LongEventHandler.ExecuteWhenFinished(...)` permet sa découverte naturelle dès observation.
+
+---
+
+## 6. Guide de migration pour intégrateurs : API v1.0 / v1.1 → v1.2
+
+Toutes les intégrations v1.0 et v1.1 existantes continuent de fonctionner **sans aucune modification obligatoire** sur Spoil Check V1.1. Pour tirer parti des nouveautés v1.2 dans un mod compatible :
+
+1. **Mettre à jour `PublicBridge/SpoilCheckBridge.cs`** (et `About/About.xml` si vous aviez l'ancien packageId : `<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`, sans `<modDependencies>`).
+2. **Remplacer les combinaisons ambiguës** par `<PrerequisiteFlags>` + `<ObservationFlags>` si un secret exige à la fois des prérequis obligatoires (`UnfoggedZone,CustomPredicate`) et des déclencheurs alternatifs (`ColonistInvolved,DirectObservation` en `AnyOf`). Note : un secret utilisant `<AnyRequiredMods>` ou `<PrerequisiteFlags>` sera ignoré proprement avec avertissement sur un ancien hôte Spoil Check v1.0/v1.1.
+3. **Déclarer les bornes et formats d'options** dans `spoilcheck_secrets.xml` (`min`, `max`, `step`, `displayMode`) et utiliser les surcharges sans ambiguïté `DrawFloatSecretOption(..., new BridgeFloatOptionFormat { ... })` / `DrawIntSecretOption(..., new BridgeIntOptionFormat { ... })`.
+4. **Brancher vos préréglages / boutons de réinitialisation** sur `SetUnlocked*` et `ResetUnlockedOptionsForMod`.
+5. **Enrichir vos manifestes** avec `<Metadata>` et `<DevNotes>` (strictement exclus du jeu) et adopter l'import MSBuild conditionnel pour permettre la compilation communautaire sans clone local de Spoil Check.
+
+---
+
+## 7. Procédure de validation avant publication d'un mod compatible
+
+1. Vérifier le **tri automatique de RimWorld** (*Auto-sort*) avec `Laurient.SpoilCheck` actif : `Laurient.SpoilCheck` doit être placé **avant** votre mod sans avertissement.
+2. Vérifier le **tri automatique et le lancement sans Spoil Check** : zéro avertissement de dépendance manquante, zéro erreur, fonctionnement autonome intégral.
+3. Vérifier le fonctionnement avec Spoil Check après **exclusion complète du dossier `Spoilers/`**.
+4. Vérifier en mode développeur que `SpoilCheckBridge.GetActiveOpportunityCount("auteur.monmod")` revient bien à `0` lorsque vos scènes se terminent ou s'annulent.

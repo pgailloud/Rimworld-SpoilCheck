@@ -1,4 +1,4 @@
-# Guide de démarrage rapide — Spoil Check (API v1)
+# Guide de démarrage rapide — Spoil Check (API v1.2)
 
 Ce guide explique comment intégrer **Spoil Check** dans un mod RimWorld 1.7 en **5 minutes**, **sans aucune dépendance obligatoire à `SpoilCheck.dll`**. Si le joueur n'installe pas Spoil Check, votre mod continue de fonctionner exactement comme avant, sans erreur et sans notification de secret.
 
@@ -102,7 +102,8 @@ Ajoutez l'import MSBuild à la fin de votre `.csproj` (exemple minimal complet p
     <Reference Include="Assembly-CSharp"><HintPath>$(RimWorldDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityStubs"><HintPath>$(RimWorldDir)\UnityStubs.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" />
+  <!-- Import conditionnel permettant la compilation communautaire sans clone local de Spoil Check -->
+  <Import Project="path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets" Condition="Exists('path\to\Tools\SpoilCheckTextGen\SpoilCheck.CodeGen.targets')" />
 </Project>
 ```
 
@@ -167,10 +168,22 @@ float potency = SpoilCheckBridge.GetEffectiveFloat(
     modDefault: 15f,
     localFallbackValue: Settings.FallbackPotency);
 
-// Dans DoSettingsWindowContents(Rect inRect) :
+// Dans DoSettingsWindowContents(Rect inRect) — surcharge v1.2 (pas, formatage localisé, infobulle autonome & import volontaire) :
 SpoilCheckBridge.DrawModSecretOptionsHeader(listing, "auteur.monmod");
-SpoilCheckBridge.DrawFloatSecretOption(listing, "auteur.monmod.option_puissance",
-    "Puissance cachée (%)", ref Settings.FallbackPotency, 5f, 100f, "0", "%");
+SpoilCheckBridge.DrawFloatSecretOption(
+    listing,
+    "auteur.monmod.option_puissance",
+    "Puissance cachée",
+    ref Settings.FallbackPotency,
+    min: 5f,
+    max: 100f,
+    new BridgeFloatOptionFormat
+    {
+        Step = 5f,
+        DisplayMode = BridgeFloatDisplayMode.PercentDirect,
+        Format = "0",
+        FallbackTooltip = "Ajuste la puissance cachée."
+    });
 ```
 
 Voir aussi l'exemple complet et compilable dans [`Examples/MinimalIntegration/`](../../Examples/MinimalIntegration/).
