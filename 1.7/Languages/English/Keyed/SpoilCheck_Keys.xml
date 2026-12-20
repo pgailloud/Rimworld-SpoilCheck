@@ -126,4 +126,20 @@
   <SpoilCheck_Snark_Generous>Generous (location + mod + enigmatic title)</SpoilCheck_Snark_Generous>
   <SpoilCheck_Settings_MissedGlobalCooldown>Global cooldown between missed letters: {0} in-game hour(s)</SpoilCheck_Settings_MissedGlobalCooldown>
   <SpoilCheck_Settings_MissedPerSecretCooldown>Per-secret cooldown: {0} in-game day(s)</SpoilCheck_Settings_MissedPerSecretCooldown>
+
+  <SpoilCheck_Settings_SectionGuides>Universal Field Guides</SpoilCheck_Settings_SectionGuides>
+  <SpoilCheck_Settings_GuideLootFrequency>Universal Field Guide spawn frequency: {0}</SpoilCheck_Settings_GuideLootFrequency>
+  <SpoilCheck_Settings_GuideLootFrequencyTip>Multiplier applied to Universal Field Guide loot probabilities and weights (default 100%). At 0%, no new guides are generated naturally. Existing guides are never altered or removed, and changes apply immediately to future loot rolls without starting a new game.</SpoilCheck_Settings_GuideLootFrequencyTip>
+
+  <!-- Localized formatting & voluntary standalone migration (V1.1) -->
+  <SpoilCheck_Format_OptionLabelValue>{0}: {1}</SpoilCheck_Format_OptionLabelValue>
+  <SpoilCheck_Format_Percent>{0}%</SpoilCheck_Format_Percent>
+  <SpoilCheck_Format_Multiplier>{0}x</SpoilCheck_Format_Multiplier>
+  <SpoilCheck_Settings_StandaloneLockedNotice>Note: Some standalone settings customized without Spoil Check are temporarily held at their default values while their associated secrets remain hidden.</SpoilCheck_Settings_StandaloneLockedNotice>
+  <SpoilCheck_Settings_ImportStandaloneSingle>Import ({0})</SpoilCheck_Settings_ImportStandaloneSingle>
+  <SpoilCheck_Settings_ImportStandaloneSingleTip>Voluntarily copy this option's standalone value into the active Spoil Check profile. Standalone settings and other profiles remain untouched.</SpoilCheck_Settings_ImportStandaloneSingleTip>
+  <SpoilCheck_Settings_ImportStandaloneGroup>Import standalone values ({0} unlocked option(s))...</SpoilCheck_Settings_ImportStandaloneGroup>
+  <SpoilCheck_Settings_ConfirmImportGroupTitle>Import Standalone Settings</SpoilCheck_Settings_ConfirmImportGroupTitle>
+  <SpoilCheck_Settings_ConfirmImportGroupBody>Copy standalone values for {0} already-unlocked option(s) into profile "{1}"?\n\nLocked options remain untouched at their defaults, and your standalone settings are preserved.</SpoilCheck_Settings_ConfirmImportGroupBody>
+  <SpoilCheck_Settings_ImportDone>Imported {0} standalone value(s) into profile "{1}".</SpoilCheck_Settings_ImportDone>
 </LanguageData>

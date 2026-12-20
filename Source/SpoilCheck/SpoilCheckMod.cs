@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using HarmonyLib;
 using SpoilCheck.Core;
+using SpoilCheck.Guides;
 using SpoilCheck.Photo;
 using SpoilCheck.Profiles;
 using UnityEngine;
@@ -27,6 +29,9 @@ namespace SpoilCheck
         public float MissedGlobalCooldownHours = 12f;
         public float MissedPerSecretCooldownDays = 5f;
 
+        // Universal Guide loot frequency (0%..500%, default 100%)
+        public float UniversalGuideLootFrequencyPercent = 100f;
+
         public override void ExposeData()
         {
             base.ExposeData();
@@ -44,6 +49,8 @@ namespace SpoilCheck
             Scribe_Values.Look(ref MissedUseSoberTone, "missedUseSoberTone", false);
             Scribe_Values.Look(ref MissedGlobalCooldownHours, "missedGlobalCooldownHours", 12f);
             Scribe_Values.Look(ref MissedPerSecretCooldownDays, "missedPerSecretCooldownDays", 5f);
+            Scribe_Values.Look(ref UniversalGuideLootFrequencyPercent, "universalGuideLootFrequencyPercent", 100f);
+            UniversalGuideLootFrequencyPercent = Mathf.Clamp(UniversalGuideLootFrequencyPercent, 0f, 500f);
         }
     }
 
@@ -53,21 +60,31 @@ namespace SpoilCheck
         public static bool IsInitialized { get; private set; }
 
         private Vector2 settingsScroll;
+        private float lastSettingsViewHeight = 760f;
         private PhotoDiskStats cachedPhotoStats;
         private float lastPhotoStatsRefreshTime = -100f;
 
         public SpoilCheckMod(ModContentPack content) : base(content)
         {
             Settings = GetSettings<SpoilCheckSettings>();
-            var harmony = new Harmony("spoilcheck.mod");
+            var harmony = new Harmony("Laurient.SpoilCheck");
             harmony.PatchAll();
 
             ProfileManager.EnsureGlobalLoaded();
             IsInitialized = true;
-            Log.Message("[SpoilCheck] Initialized API v1.0 for RimWorld 1.7 / Waylith.");
+            Log.Message("[SpoilCheck] Initialized API v1.2 for RimWorld 1.7 / Waylith.");
         }
 
         public override string SettingsCategory() => "Spoil Check";
+
+        public override void WriteSettings()
+        {
+            base.WriteSettings();
+            if (Settings != null)
+            {
+                UniversalGuideLootController.ApplyFrequencyPercent(Settings.UniversalGuideLootFrequencyPercent);
+            }
+        }
 
         public override void DoSettingsWindowContents(Rect inRect)
         {
@@ -77,7 +94,8 @@ namespace SpoilCheck
                 lastPhotoStatsRefreshTime = Time.realtimeSinceStartup;
             }
 
-            Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, 640f);
+            float contentHeight = Mathf.Max(inRect.height, lastSettingsViewHeight);
+            Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, contentHeight);
             Widgets.BeginScrollView(inRect, ref settingsScroll, viewRect);
             var listing = new Listing_Standard();
             listing.Begin(viewRect);
@@ -132,6 +150,24 @@ namespace SpoilCheck
             listing.Label("SpoilCheck_Settings_MissedPerSecretCooldown".Translate(Settings.MissedPerSecretCooldownDays.ToString("0.#")).Resolve());
             Settings.MissedPerSecretCooldownDays = listing.Slider(Settings.MissedPerSecretCooldownDays, 0f, 30f);
 
+            listing.Gap(12f);
+
+            // Section 3: Universal Field Guide Loot Frequency (0%..500%, default 100%)
+            listing.Label("SpoilCheck_Settings_SectionGuides".Translate().Resolve());
+            listing.GapLine(4f);
+            float roundedFreq = Mathf.Round(Settings.UniversalGuideLootFrequencyPercent / 5f) * 5f;
+            string freqFormatted = "SpoilCheck_Format_Percent".Translate(roundedFreq.ToString("0", CultureInfo.CurrentCulture)).Resolve();
+            listing.Label(
+                "SpoilCheck_Settings_GuideLootFrequency".Translate(freqFormatted).Resolve(),
+                tooltip: "SpoilCheck_Settings_GuideLootFrequencyTip".Translate().Resolve());
+            float nextFreq = Mathf.Round(listing.Slider(roundedFreq, 0f, 500f) / 5f) * 5f;
+            if (Mathf.Abs(nextFreq - Settings.UniversalGuideLootFrequencyPercent) > 0.01f)
+            {
+                Settings.UniversalGuideLootFrequencyPercent = nextFreq;
+                UniversalGuideLootController.ApplyFrequencyPercent(nextFreq);
+            }
+
+            lastSettingsViewHeight = listing.CurHeight + 24f;
             listing.End();
             Widgets.EndScrollView();
         }

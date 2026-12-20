@@ -126,4 +126,20 @@
   <SpoilCheck_Snark_Generous>Généreux (lieu, mod et titre énigmatique)</SpoilCheck_Snark_Generous>
   <SpoilCheck_Settings_MissedGlobalCooldown>Délai global entre deux lettres : {0} heure(s) en jeu</SpoilCheck_Settings_MissedGlobalCooldown>
   <SpoilCheck_Settings_MissedPerSecretCooldown>Délai par secret : {0} jour(s) en jeu</SpoilCheck_Settings_MissedPerSecretCooldown>
+
+  <SpoilCheck_Settings_SectionGuides>Guides universels</SpoilCheck_Settings_SectionGuides>
+  <SpoilCheck_Settings_GuideLootFrequency>Fréquence d'apparition des guides universels : {0}</SpoilCheck_Settings_GuideLootFrequency>
+  <SpoilCheck_Settings_GuideLootFrequencyTip>Multiplicateur appliqué aux probabilités et pondérations de butin des Guides universels (100 % par défaut). À 0 %, aucun nouveau guide n'est généré naturellement. Les guides déjà présents ne sont ni modifiés ni supprimés, et le changement s'applique immédiatement aux futures générations de butin sans recommencer une partie.</SpoilCheck_Settings_GuideLootFrequencyTip>
+
+  <!-- Formatage localisé & migration volontaire autonome (V1.1) -->
+  <SpoilCheck_Format_OptionLabelValue>{0} : {1}</SpoilCheck_Format_OptionLabelValue>
+  <SpoilCheck_Format_Percent>{0} %</SpoilCheck_Format_Percent>
+  <SpoilCheck_Format_Multiplier>{0} ×</SpoilCheck_Format_Multiplier>
+  <SpoilCheck_Settings_StandaloneLockedNotice>Remarque : certaines personnalisations effectuées en mode autonome sont temporairement maintenues à leur valeur par défaut tant que les secrets associés restent cachés.</SpoilCheck_Settings_StandaloneLockedNotice>
+  <SpoilCheck_Settings_ImportStandaloneSingle>Importer ({0})</SpoilCheck_Settings_ImportStandaloneSingle>
+  <SpoilCheck_Settings_ImportStandaloneSingleTip>Copier volontairement la valeur autonome de cette option dans le profil Spoil Check actif. Vos réglages autonomes et les autres profils restent intacts.</SpoilCheck_Settings_ImportStandaloneSingleTip>
+  <SpoilCheck_Settings_ImportStandaloneGroup>Importer les réglages autonomes ({0} option(s) débloquée(s))...</SpoilCheck_Settings_ImportStandaloneGroup>
+  <SpoilCheck_Settings_ConfirmImportGroupTitle>Importer les réglages autonomes</SpoilCheck_Settings_ConfirmImportGroupTitle>
+  <SpoilCheck_Settings_ConfirmImportGroupBody>Copier les valeurs autonomes de {0} option(s) déjà débloquée(s) dans le profil « {1} » ?\n\nLes options verrouillées restent à leur valeur par défaut et vos réglages autonomes sont préservés.</SpoilCheck_Settings_ConfirmImportGroupBody>
+  <SpoilCheck_Settings_ImportDone>{0} valeur(s) autonome(s) importée(s) dans le profil « {1} ».</SpoilCheck_Settings_ImportDone>
 </LanguageData>
