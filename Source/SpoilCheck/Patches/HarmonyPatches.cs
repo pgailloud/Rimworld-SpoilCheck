@@ -1,5 +1,6 @@
 using HarmonyLib;
 using RimWorld;
+using SpoilCheck.Compat;
 using SpoilCheck.Observation;
 using SpoilCheck.Options;
 using SpoilCheck.Photo;
@@ -9,6 +10,15 @@ using Verse;
 
 namespace SpoilCheck.Patches
 {
+    [HarmonyPatch(typeof(UIRoot_Entry), nameof(UIRoot_Entry.UIRootUpdate))]
+    internal static class Patch_UIRootEntry_Update
+    {
+        private static void Postfix()
+        {
+            ModCompatibilityManager.TryShowPendingCompatibilityNotification();
+        }
+    }
+
     [HarmonyPatch(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootUpdate))]
     internal static class Patch_UIRootPlay_Update
     {

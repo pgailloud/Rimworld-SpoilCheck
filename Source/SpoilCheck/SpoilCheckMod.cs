@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using HarmonyLib;
+using RimWorld;
+using SpoilCheck.Compat;
 using SpoilCheck.Core;
 using SpoilCheck.Guides;
 using SpoilCheck.Photo;
@@ -32,6 +36,9 @@ namespace SpoilCheck
         // Universal Guide loot frequency (0%..500%, default 100%)
         public float UniversalGuideLootFrequencyPercent = 100f;
 
+        // Cross-session memory of already-shown compatibility warnings (keyed by mod + version pair)
+        public List<string> DismissedCompatWarningKeys = new List<string>();
+
         public override void ExposeData()
         {
             base.ExposeData();
@@ -51,6 +58,8 @@ namespace SpoilCheck
             Scribe_Values.Look(ref MissedPerSecretCooldownDays, "missedPerSecretCooldownDays", 5f);
             Scribe_Values.Look(ref UniversalGuideLootFrequencyPercent, "universalGuideLootFrequencyPercent", 100f);
             UniversalGuideLootFrequencyPercent = Mathf.Clamp(UniversalGuideLootFrequencyPercent, 0f, 500f);
+            Scribe_Collections.Look(ref DismissedCompatWarningKeys, "dismissedCompatWarningKeys", LookMode.Value);
+            DismissedCompatWarningKeys ??= new List<string>();
         }
     }
 
@@ -165,6 +174,47 @@ namespace SpoilCheck
             {
                 Settings.UniversalGuideLootFrequencyPercent = nextFreq;
                 UniversalGuideLootController.ApplyFrequencyPercent(nextFreq);
+            }
+
+            listing.Gap(12f);
+
+            // Section 4: Third-Party Mod Compatibility Diagnostics
+            listing.Label("SpoilCheck_Settings_SectionCompat".Translate().Resolve());
+            listing.GapLine(4f);
+            var compatEntries = ModCompatibilityManager.GetAllEntriesSorted();
+            int problematicCount = compatEntries.Count(e => e.IsProblematic);
+            int compatibleCount = compatEntries.Count - problematicCount;
+            listing.Label("SpoilCheck_Compat_Summary".Translate(compatibleCount, problematicCount).Resolve());
+
+            if (listing.ButtonText("SpoilCheck_Compat_CopyDiagnostic".Translate().Resolve()))
+            {
+                GUIUtility.systemCopyBuffer = ModCompatibilityManager.BuildSanitizedDiagnosticReport();
+                Messages.Message("SpoilCheck_Compat_CopiedToast".Translate().Resolve(), MessageTypeDefOf.TaskCompletion, historical: false);
+            }
+
+            if (Settings.DismissedCompatWarningKeys != null && Settings.DismissedCompatWarningKeys.Count > 0)
+            {
+                if (listing.ButtonText("SpoilCheck_Compat_ResetDismissed".Translate(Settings.DismissedCompatWarningKeys.Count).Resolve()))
+                {
+                    ModCompatibilityManager.ResetDismissedWarnings(persistSettings: true);
+                    Messages.Message("SpoilCheck_Compat_ResetDismissedToast".Translate().Resolve(), MessageTypeDefOf.TaskCompletion, historical: false);
+                }
+            }
+
+            listing.Gap(6f);
+            if (compatEntries.Count == 0)
+            {
+                GUI.color = new Color(0.75f, 0.75f, 0.75f);
+                listing.Label("SpoilCheck_Compat_NoneDetected".Translate().Resolve());
+                GUI.color = Color.white;
+            }
+            else
+            {
+                for (int i = 0; i < compatEntries.Count; i++)
+                {
+                    Dialog_SpoilCheckCompatibility.DrawCompatEntryCard(listing, compatEntries[i]);
+                    listing.Gap(4f);
+                }
             }
 
             lastSettingsViewHeight = listing.CurHeight + 24f;

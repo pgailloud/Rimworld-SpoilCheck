@@ -25,6 +25,15 @@ Spoil Check (`packageId`: `Laurient.SpoilCheck`) exposes two entry points:
 - A v1.2 bridge runs cleanly against an older v1.0 or v1.1 Spoil Check host: all v1.0/v1.1 calls work normally, while optional v1.2 additions safely return `false` / `0` / empty array.
 - **v1.2 restriction safety**: if a secret declares `AnyRequiredModPackageIds` or `PrerequisiteFlags != None` and the loaded host does not support ABI v1.2, the bridge **refuses to register that secret** (logs a clear warning and returns `false`) rather than silently dropping its restrictions. All other compatible secrets in the mod continue working normally.
 
+### Third-Party Integration Compatibility Manager (v1.2)
+- **Permanent ABI-major-independent endpoint (`SpoilCheck.Compat.SpoilCheckCompatEndpoint`)**: `SpoilCheckBridge.cs` (`BridgeVersion = "1.2.0"`) automatically reports its technical handshake status (compatible, v1.2 feature degradation, major/minor incompatibility, or binding fault) through a primitive-only static method completely decoupled from `SpoilCheckAbiV1` / future `SpoilCheckAbiV2`. Even an incompatible bridge can transmit its technical diagnostic safely.
+- **Legacy bridge detection (v1.0 / v1.1)**: at startup, Spoil Check scans loaded mod assemblies for older `SpoilCheckBridge` classes (and direct `SpoilCheck.dll` references) that predate `SpoilCheckCompatEndpoint`. **An older bridge that remains supported (e.g., v1.0 / v1.1 on Spoil Check v1.2) is never flagged as incompatible.**
+- **Documented limits of legacy detection**:
+  1. Cannot detect a mod that renamed or obfuscated both `SpoilCheckBridge` and its `ExpectedAbiMajorVersion` / `MinAbiMinorVersion` fields, nor purely custom ad-hoc reflection without a `SpoilCheck` reference.
+  2. A legacy bridge that has not yet been called at startup (`NotYetBound`) can have its declared version constants inspected, while runtime binding faults only become visible once invoked.
+  3. Legacy v1.0 / v1.1 bridges do not use v1.2 features and therefore cannot report per-feature degradation.
+- **Grouped player notification & privacy**: real incompatibilities produce a single grouped notice when the game UI becomes available (adapting the recommendation to *Update Spoil Check* vs *Contact mod author*), persist dismissed warnings per `(mod, version pair)` across sessions, and never fire when Spoil Check is absent or disabled. Neither the notification, the *Mod Compatibility* settings section, nor the clipboard diagnostic ever discloses any secret ID or secret content.
+
 ### Fault Isolation
 - Every entry point in `SpoilCheckAbiV1` and `SpoilCheckBridge` is wrapped in isolated `try/catch` blocks.
 - Any exception thrown by a mod-supplied `CustomPredicate` is logged once (`Log.ErrorOnce`) and auto-disabled on that opportunity after 3 faults so a defective mod can never disrupt Spoil Check or other compatible mods.
@@ -87,6 +96,7 @@ Spoil Check (`packageId`: `Laurient.SpoilCheck`) exposes two entry points:
 
 ### Registration, Lifecycle & v1.1 / v1.2 Extensions
 ```csharp
+string BridgeVersion { get; }   // const "1.2.0"
 BridgeStatus Status { get; }
 bool IsActive { get; }
 int AssemblyScanCount { get; }

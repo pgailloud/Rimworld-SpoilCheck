@@ -28,6 +28,8 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
   - Ajout de `SubscribeBridgeReady`, `GetActiveOpportunityCount` et `GetActiveOpportunitySecretIds`.
 - **Volet D — `SpoilCheckTextGen` v1.1.0** :
   - Cases à cocher préservées par identifiant stable dans `01-DECOUVERTE.md`, sections repliables `<details>` dans `02`/`03`, statistiques agrégées, `<Metadata>` et `<DevNotes>` (strictement exclus du jeu), respect strict des 3 niveaux de confidentialité, et compilation communautaire sans clone local (`<SpoilCheckSkipCodeGen>`).
+- **Volet G — Gestionnaire de compatibilité des intégrations tierces** :
+  - Endpoint permanent indépendant de la version majeure ABI (`SpoilCheck.Compat.SpoilCheckCompatEndpoint`), scanner de détection des anciens ponts v1.0/v1.1 (jamais marqués incompatibles tant que supportés, limites documentées), notification regroupée persistante par `(mod, versions)` avec recommandation adaptée (*Mettre à jour Spoil Check* vs *Contacter l'auteur du mod*), section « Compatibilité des mods » dans les paramètres avec copie du diagnostic technique garanti sans identifiant ni contenu de secret.
 
 ### v1.0.2 — Alignement pont public / documentation & durée minimale attentive (SC-06 à SC-08, T9)
 - **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)** : exposition directe de `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` sur le pont public sans référence DLL, avec file d'initialisation différée (rejouée après `RegisterSecret`), retour sûr `false` en l'absence de Spoil Check et compatibilité ABI v1.0.

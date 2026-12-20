@@ -27,6 +27,8 @@
   - Added `SubscribeBridgeReady`, `GetActiveOpportunityCount`, and `GetActiveOpportunitySecretIds`.
 - **Part D — `SpoilCheckTextGen` v1.1.0**:
   - Preserved checkboxes by stable ID in `01-DECOUVERTE.md`, collapsible `<details>` in `02`/`03`, aggregated stats, optional `<Metadata>` and developer-only `<DevNotes>` (strictly excluded from shipped game files), strict 3-tier confidentiality, and community builds without a local clone (`<SpoilCheckSkipCodeGen>`).
+- **Part G — Third-Party Integration Compatibility Manager**:
+  - Permanent ABI-major-independent reporting endpoint (`SpoilCheck.Compat.SpoilCheckCompatEndpoint`), legacy v1.0/v1.1 bridge scanner (supported older bridges are never flagged incompatible; detection limits documented), grouped cross-session persistent player notification with tailored recommendation (*Update Spoil Check* vs *Contact mod author*), and *Mod Compatibility* diagnostics section in settings with sanitized clipboard export containing zero secret IDs or content.
 
 ### v1.0.2 — Public Bridge / Docs Alignment & Minimum Attentive Duration (SC-06 to SC-08, T9)
 - **SC-06 (`SpoilCheckBridge.ConfigureSecretAttentiveMode`)**: Exposed `bool ConfigureSecretAttentiveMode(string secretId, bool cumulative)` directly on the zero-reference public bridge with deferred startup queueing (replayed after `RegisterSecret`), safe `false` fallback when Spoil Check is absent, and ABI v1.0 compatibility.

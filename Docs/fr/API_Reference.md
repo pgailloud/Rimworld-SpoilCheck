@@ -25,6 +25,15 @@ Spoil Check (`packageId` : `Laurient.SpoilCheck`) expose :
 - Un pont v1.2 fonctionne sans erreur face à un hôte Spoil Check v1.0 ou v1.1 : toutes les méthodes v1.0/v1.1 restent actives et les extensions v1.2 optionnelles retournent proprement `false` / `0` / tableau vide.
 - **Sécurité des restrictions v1.2** : si un secret déclare `AnyRequiredModPackageIds` ou `PrerequisiteFlags != None` et que l'hôte chargé ne supporte pas l'ABI v1.2, Spoil Check **refuse proprement l'enregistrement de ce secret** (avertissement journalisé, retour `false`) afin de ne jamais l'enregistrer en ignorant silencieusement ses restrictions. Tous les autres secrets compatibles du mod continuent de fonctionner normalement.
 
+### Gestionnaire de compatibilité des intégrations tierces (v1.2)
+- **Endpoint permanent indépendant de la version majeure ABI (`SpoilCheck.Compat.SpoilCheckCompatEndpoint`)** : `SpoilCheckBridge.cs` (`BridgeVersion = "1.2.0"`) signale automatiquement son statut technique de liaison (succès, dégradation v1.2, version majeure incompatible ou erreur de liaison) via une méthode statique exclusivement primitive indépendante de `SpoilCheckAbiV1` / `SpoilCheckAbiV2`. Ainsi, même un pont incompatible peut transmettre son diagnostic sans planter.
+- **Détection des anciens ponts (v1.0 / v1.1)** : au démarrage, Spoil Check inspecte les assemblies chargées pour repérer les anciens ponts `SpoilCheckBridge` (et les références directes à `SpoilCheck.dll`) qui ne possédaient pas encore `SpoilCheckCompatEndpoint`. **Un ancien pont toujours pris en charge (ex. v1.0 / v1.1 sur Spoil Check v1.2) n'est jamais considéré comme incompatible.**
+- **Limites documentées de la détection des anciens ponts** :
+  1. Ne peut pas détecter un mod qui aurait renommé ou obfusqué à la fois `SpoilCheckBridge` et ses constantes `ExpectedAbiMajorVersion` / `MinAbiMinorVersion`, ni une intégration par réflexion entièrement ad hoc sans référence à `SpoilCheck`.
+  2. Un ancien pont jamais invoqué au démarrage (`NotYetBound`) expose ses versions déclarées, mais une éventuelle erreur de liaison runtime n'est détectable qu'après son premier appel.
+  3. Les anciens ponts v1.0 / v1.1 n'utilisent pas de fonctionnalités v1.2 et ne peuvent donc pas signaler de dégradation partielle par secret.
+- **Notification regroupée & confidentialité** : lorsqu'une incompatibilité réelle est détectée, une fenêtre unique regroupe les mods concernés (action adaptée : *Mettre à jour Spoil Check* vs *Contacter l'auteur du mod*), mémorise l'acquittement par `(mod, versions)` entre sessions, et n'est jamais déclenchée si Spoil Check est absent ou désactivé. Aucun diagnostic (UI, dialogue ou copie presse-papiers dans *Paramètres → Spoil Check → Compatibilité des mods*) ne divulgue d'identifiant ni de contenu de secret.
+
 ### Isolation des erreurs
 - Chaque point d'entrée de `SpoilCheckAbiV1` et `SpoilCheckBridge` est protégé par un `try/catch` isolé.
 - Un prédicat `CustomPredicate` qui lève une exception est journalisé (`Log.ErrorOnce`) et automatiquement désactivé après 3 fautes sur l'occasion concernée afin de ne jamais perturber Spoil Check ni les autres mods.
@@ -87,6 +96,7 @@ Spoil Check (`packageId` : `Laurient.SpoilCheck`) expose :
 
 ### Enregistrement, cycle de vie & extensions v1.1 / v1.2
 ```csharp
+string BridgeVersion { get; }   // const "1.2.0"
 BridgeStatus Status { get; }
 bool IsActive { get; }
 int AssemblyScanCount { get; }

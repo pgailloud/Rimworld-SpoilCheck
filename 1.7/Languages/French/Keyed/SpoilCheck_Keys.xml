@@ -142,4 +142,27 @@
   <SpoilCheck_Settings_ConfirmImportGroupTitle>Importer les réglages autonomes</SpoilCheck_Settings_ConfirmImportGroupTitle>
   <SpoilCheck_Settings_ConfirmImportGroupBody>Copier les valeurs autonomes de {0} option(s) déjà débloquée(s) dans le profil « {1} » ?\n\nLes options verrouillées restent à leur valeur par défaut et vos réglages autonomes sont préservés.</SpoilCheck_Settings_ConfirmImportGroupBody>
   <SpoilCheck_Settings_ImportDone>{0} valeur(s) autonome(s) importée(s) dans le profil « {1} ».</SpoilCheck_Settings_ImportDone>
+
+  <!-- Gestionnaire de compatibilité des mods (V1.1) -->
+  <SpoilCheck_Settings_SectionCompat>Compatibilité des mods</SpoilCheck_Settings_SectionCompat>
+  <SpoilCheck_Compat_Summary>Intégrations détectées : {0} compatible(s), {1} nécessitant votre attention.</SpoilCheck_Compat_Summary>
+  <SpoilCheck_Compat_NoneDetected>Aucune intégration tierce de Spoil Check détectée dans la liste de mods active.</SpoilCheck_Compat_NoneDetected>
+  <SpoilCheck_Compat_CopyDiagnostic>Copier le diagnostic technique</SpoilCheck_Compat_CopyDiagnostic>
+  <SpoilCheck_Compat_CopiedToast>Diagnostic technique de compatibilité copié dans le presse-papiers (aucune donnée de secret incluse).</SpoilCheck_Compat_CopiedToast>
+  <SpoilCheck_Compat_ResetDismissed>Réinitialiser les avertissements mémorisés ({0})</SpoilCheck_Compat_ResetDismissed>
+  <SpoilCheck_Compat_ResetDismissedToast>Les avertissements de compatibilité mémorisés ont été réinitialisés.</SpoilCheck_Compat_ResetDismissedToast>
+  <SpoilCheck_Compat_DialogTitle>Spoil Check — Compatibilité des mods</SpoilCheck_Compat_DialogTitle>
+  <SpoilCheck_Compat_DialogIntro>{0} intégration(s) de mod signalent une incompatibilité avec la version installée de Spoil Check. Cet avertissement n'est affiché qu'une seule fois par mod et combinaison de versions.</SpoilCheck_Compat_DialogIntro>
+  <SpoilCheck_Compat_OpenSettings>Ouvrir les paramètres</SpoilCheck_Compat_OpenSettings>
+  <SpoilCheck_Compat_EntryVersions>Pont : {0}  ·  API minimale requise : {1}</SpoilCheck_Compat_EntryVersions>
+  <SpoilCheck_Compat_EntryCause>Cause : {0}</SpoilCheck_Compat_EntryCause>
+  <SpoilCheck_Compat_EntryAction>Action recommandée : {0}</SpoilCheck_Compat_EntryAction>
+  <SpoilCheck_Compat_Status_Compatible>Compatible</SpoilCheck_Compat_Status_Compatible>
+  <SpoilCheck_Compat_Status_Degraded>Partiellement compatible (mettre à jour Spoil Check)</SpoilCheck_Compat_Status_Degraded>
+  <SpoilCheck_Compat_Status_IncompatUpdateSC>Incompatible (mettre à jour Spoil Check)</SpoilCheck_Compat_Status_IncompatUpdateSC>
+  <SpoilCheck_Compat_Status_IncompatContactAuthor>Incompatible (contacter l'auteur du mod)</SpoilCheck_Compat_Status_IncompatContactAuthor>
+  <SpoilCheck_Compat_Status_Faulted>Erreur de liaison (contacter l'auteur du mod)</SpoilCheck_Compat_Status_Faulted>
+  <SpoilCheck_Compat_Action_None>Aucune</SpoilCheck_Compat_Action_None>
+  <SpoilCheck_Compat_Action_UpdateSpoilCheck>Mettre à jour Spoil Check vers la dernière version.</SpoilCheck_Compat_Action_UpdateSpoilCheck>
+  <SpoilCheck_Compat_Action_ContactAuthor>Contacter l'auteur du mod pour mettre à jour son intégration Spoil Check.</SpoilCheck_Compat_Action_ContactAuthor>
 </LanguageData>

@@ -194,6 +194,7 @@ namespace SpoilCheck.Bridge
 
     public static class SpoilCheckBridge
     {
+        public const string BridgeVersion = "1.2.0";
         public const int ExpectedAbiMajorVersion = 1;
         public const int MinAbiMinorVersion = 0;
 
@@ -202,6 +203,12 @@ namespace SpoilCheck.Bridge
         private static bool notInstalledRecheckDone;
         private static bool loggedIncompatible;
         private static Type cachedAbiType;
+        private static Assembly cachedSpoilCheckAssembly;
+        private static int detectedHostMajor;
+        private static int detectedHostMinor;
+        private static int skippedV12SecretCount;
+        private static string cachedOwnerModPackageId;
+        private static string cachedOwnerModName;
 
         // Diagnostic counter to verify zero repeated AppDomain assembly scans when Spoil Check is absent
         public static int AssemblyScanCount { get; private set; }
@@ -350,11 +357,13 @@ namespace SpoilCheck.Bridge
                         return;
                     BindAllDelegates(cachedAbiType);
                     status = BridgeStatus.Active;
+                    TryReportCompatHandshake(cachedSpoilCheckAssembly, detectedHostMajor, detectedHostMinor, 0, "OK", string.Empty, MinAbiMinorVersion);
                     FlushQueuedRegistrations();
                 }
                 catch (Exception ex)
                 {
                     status = BridgeStatus.Faulted;
+                    TryReportCompatHandshake(cachedSpoilCheckAssembly, detectedHostMajor, detectedHostMinor, 4, "BIND_FAULT", $"Deferred bridge binding failed: {ex.GetType().Name}.", MinAbiMinorVersion);
                     Log.Warning($"[SpoilCheckBridge] Deferred binding failed safely: {ex.Message}");
                 }
                 return;
@@ -410,6 +419,23 @@ namespace SpoilCheck.Bridge
             {
                 if (abiType == null)
                 {
+                    // Even if SpoilCheckAbiV1 is absent (e.g. a future Spoil Check Major v2+ removed V1),
+                    // check whether the SpoilCheck assembly itself is loaded so we can report the incompatibility
+                    // through the ABI-major-independent SpoilCheckCompatEndpoint!
+                    if (cachedSpoilCheckAssembly != null)
+                    {
+                        MarkIncompatible($"Loaded Spoil Check assembly does not expose SpoilCheckAbiV{ExpectedAbiMajorVersion}.");
+                        TryReportCompatHandshake(
+                            cachedSpoilCheckAssembly,
+                            0,
+                            0,
+                            3,
+                            "MISSING_ABI_MAJOR",
+                            $"Mod bridge v{BridgeVersion} expects SpoilCheckAbiV{ExpectedAbiMajorVersion}, which is not exposed by the installed Spoil Check.",
+                            MinAbiMinorVersion);
+                        return;
+                    }
+
                     status = BridgeStatus.NotInstalled;
                     // Schedule ONE deferred re-check after startup finishes in case SpoilCheck loads late,
                     // while keeping every call in the meantime O(1) with zero assembly rescans.
@@ -421,20 +447,40 @@ namespace SpoilCheck.Bridge
                 }
 
                 cachedAbiType = abiType;
+                if (cachedSpoilCheckAssembly == null)
+                    cachedSpoilCheckAssembly = abiType.Assembly;
+
                 var mMajor = abiType.GetMethod("GetApiMajorVersion", BindingFlags.Public | BindingFlags.Static);
                 var mMinor = abiType.GetMethod("GetApiMinorVersion", BindingFlags.Public | BindingFlags.Static);
                 var mReady = abiType.GetMethod("IsReady", BindingFlags.Public | BindingFlags.Static);
                 if (mMajor == null || mMinor == null || mReady == null)
                 {
                     MarkIncompatible("SpoilCheckAbiV1 missing version handshake methods.");
+                    TryReportCompatHandshake(
+                        cachedSpoilCheckAssembly,
+                        0,
+                        0,
+                        3,
+                        "MISSING_HANDSHAKE",
+                        "Installed Spoil Check ABI is missing required version handshake methods.",
+                        MinAbiMinorVersion);
                     return;
                 }
 
                 int major = (int)mMajor.Invoke(null, null);
                 int minor = (int)mMinor.Invoke(null, null);
+                detectedHostMajor = major;
+                detectedHostMinor = minor;
                 if (major != ExpectedAbiMajorVersion || minor < MinAbiMinorVersion)
                 {
-                    MarkIncompatible($"SpoilCheck ABI v{major}.{minor} is incompatible with bridge expectation v{ExpectedAbiMajorVersion}.{MinAbiMinorVersion}+.");
+                    string reason = $"SpoilCheck ABI v{major}.{minor} is incompatible with bridge expectation v{ExpectedAbiMajorVersion}.{MinAbiMinorVersion}+.";
+                    MarkIncompatible(reason);
+                    // Host older than bridge expectation -> Update Spoil Check (2); Host newer major -> Contact mod author (3)
+                    int compatStatus = (major < ExpectedAbiMajorVersion || (major == ExpectedAbiMajorVersion && minor < MinAbiMinorVersion)) ? 2 : 3;
+                    string reasonCode = major < ExpectedAbiMajorVersion ? "HOST_TOO_OLD_MAJOR"
+                        : major > ExpectedAbiMajorVersion ? "HOST_TOO_NEW_MAJOR"
+                        : "HOST_TOO_OLD_MINOR";
+                    TryReportCompatHandshake(cachedSpoilCheckAssembly, major, minor, compatStatus, reasonCode, reason, MinAbiMinorVersion);
                     return;
                 }
 
@@ -449,11 +495,13 @@ namespace SpoilCheck.Bridge
 
                 BindAllDelegates(abiType);
                 status = BridgeStatus.Active;
+                TryReportCompatHandshake(cachedSpoilCheckAssembly, major, minor, 0, "OK", string.Empty, MinAbiMinorVersion);
                 FlushQueuedRegistrations();
             }
             catch (Exception ex)
             {
                 status = BridgeStatus.Faulted;
+                TryReportCompatHandshake(cachedSpoilCheckAssembly, detectedHostMajor, detectedHostMinor, 4, "BIND_FAULT", $"Bridge binding fault: {ex.GetType().Name}.", MinAbiMinorVersion);
                 Log.Warning($"[SpoilCheckBridge] Binding failed safely; continuing without Spoil Check integration: {ex.Message}");
             }
         }
@@ -461,6 +509,7 @@ namespace SpoilCheck.Bridge
         private static Type FindAbiType()
         {
             AssemblyScanCount++;
+            cachedSpoilCheckAssembly = null;
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
             for (int i = 0; i < assemblies.Length; i++)
             {
@@ -469,9 +518,98 @@ namespace SpoilCheck.Bridge
                 var name = asm.GetName().Name;
                 if (!string.Equals(name, "SpoilCheck", StringComparison.OrdinalIgnoreCase))
                     continue;
+                cachedSpoilCheckAssembly = asm;
                 return asm.GetType("SpoilCheck.Api.SpoilCheckAbiV1", throwOnError: false);
             }
             return null;
+        }
+
+        private static void ResolveCallerModIdentity(out string packageId, out string modName)
+        {
+            if (!string.IsNullOrEmpty(cachedOwnerModPackageId))
+            {
+                packageId = cachedOwnerModPackageId;
+                modName = cachedOwnerModName;
+                return;
+            }
+
+            var myAsm = typeof(SpoilCheckBridge).Assembly;
+            try
+            {
+                var mods = LoadedModManager.RunningModsListForReading;
+                if (mods != null)
+                {
+                    for (int i = 0; i < mods.Count; i++)
+                    {
+                        var mod = mods[i];
+                        var asms = mod?.assemblies?.loadedAssemblies;
+                        if (asms == null) continue;
+                        for (int j = 0; j < asms.Count; j++)
+                        {
+                            if (asms[j] == myAsm)
+                            {
+                                cachedOwnerModPackageId = mod.PackageIdPlayerFacing ?? mod.PackageId ?? myAsm.GetName().Name;
+                                cachedOwnerModName = !string.IsNullOrWhiteSpace(mod.Name) ? mod.Name : cachedOwnerModPackageId;
+                                packageId = cachedOwnerModPackageId;
+                                modName = cachedOwnerModName;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Safe fallback if called before RunningModsListForReading is populated
+            }
+
+            string fallback = myAsm?.GetName()?.Name ?? "unknown.mod";
+            packageId = fallback;
+            modName = fallback;
+        }
+
+        /// <summary>
+        /// Reports strictly technical compatibility status (ZERO secret IDs or content) via the
+        /// ABI-major-independent SpoilCheck.Compat.SpoilCheckCompatEndpoint when present.
+        /// Silent no-op when Spoil Check is absent or predates SpoilCheckCompatEndpoint.
+        /// </summary>
+        private static void TryReportCompatHandshake(
+            Assembly spoilCheckAsm,
+            int hostMajor,
+            int hostMinor,
+            int statusCode,
+            string reasonCode,
+            string detailMessage,
+            int effectiveMinMinor)
+        {
+            if (spoilCheckAsm == null)
+                return;
+            try
+            {
+                var endpoint = spoilCheckAsm.GetType("SpoilCheck.Compat.SpoilCheckCompatEndpoint", throwOnError: false);
+                var m = endpoint?.GetMethod("ReportBridgeHandshake", BindingFlags.Public | BindingFlags.Static);
+                if (m == null)
+                    return;
+
+                ResolveCallerModIdentity(out string pkgId, out string modName);
+                m.Invoke(null, new object[]
+                {
+                    pkgId,
+                    modName,
+                    BridgeVersion,
+                    ExpectedAbiMajorVersion,
+                    effectiveMinMinor,
+                    hostMajor,
+                    hostMinor,
+                    statusCode,
+                    reasonCode ?? "OK",
+                    detailMessage ?? string.Empty
+                });
+            }
+            catch
+            {
+                // Never disrupt mod startup if compatibility reporting fails
+            }
         }
 
         private static void BindAllDelegates(Type t)
@@ -740,7 +878,17 @@ namespace SpoilCheck.Bridge
             string key = $"{secretId}::{feature}";
             if (warnedUnsupportedV12Secrets.Add(key))
             {
+                skippedV12SecretCount++;
                 Log.Warning($"[SpoilCheckBridge] Skipped secret '{secretId}': requires Spoil Check API v1.2+ ({feature}), which is not supported by the loaded Spoil Check host. Other compatible secrets remain active.");
+                // Report sanitized count only — NEVER leak secretId into compatibility diagnostics!
+                TryReportCompatHandshake(
+                    cachedSpoilCheckAssembly,
+                    detectedHostMajor,
+                    detectedHostMinor,
+                    1, // DegradedUpdateSpoilCheck
+                    "UNSUPPORTED_V12_RESTRICTIONS",
+                    $"{skippedV12SecretCount} secret entry/entries require Spoil Check API v1.2+ (AnyRequiredMods / PrerequisiteFlags) not supported by installed API v{detectedHostMajor}.{detectedHostMinor}.",
+                    2);
             }
         }
 
