@@ -322,6 +322,135 @@ namespace SpoilCheck.Api
             }
         }
 
+        // Additive ABI v1.2 entry points (strictly backwards-compatible with v1.0 / v1.1 bridges)
+        public static bool ConfigureOptionMetadata(string optionId, bool hasRange, float min, float max, float step, int floatDisplayModeInt)
+        {
+            try
+            {
+                var mode = Enum.IsDefined(typeof(FloatDisplayMode), floatDisplayModeInt)
+                    ? (FloatDisplayMode)floatDisplayModeInt
+                    : FloatDisplayMode.Raw;
+                return SecretOptionsEngine.ConfigureOptionMetadata(optionId, hasRange, min, max, step, mode);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ConfigureOptionMetadata('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool SetUnlockedBool(string optionId, bool value)
+        {
+            try { return SecretOptionsEngine.TrySetUnlockedValue(optionId, value); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in SetUnlockedBool('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool SetUnlockedInt(string optionId, int value)
+        {
+            try { return SecretOptionsEngine.TrySetUnlockedValue(optionId, value); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in SetUnlockedInt('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool SetUnlockedFloat(string optionId, float value)
+        {
+            try { return SecretOptionsEngine.TrySetUnlockedValue(optionId, value); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in SetUnlockedFloat('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool SetUnlockedString(string optionId, string value)
+        {
+            try { return SecretOptionsEngine.TrySetUnlockedValue(optionId, value); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in SetUnlockedString('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool ResetUnlockedOption(string optionId)
+        {
+            try { return SecretOptionsEngine.ResetUnlockedOption(optionId); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ResetUnlockedOption('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static int ResetUnlockedOptionsForMod(string modPackageId)
+        {
+            try { return SecretOptionsEngine.ResetUnlockedOptionsForMod(modPackageId); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ResetUnlockedOptionsForMod('{modPackageId}'): {ex}");
+                return 0;
+            }
+        }
+
+        public static void ReportStandaloneOptionValue(string optionId, string serializedStandaloneValue)
+        {
+            try { SecretOptionsEngine.ReportStandaloneOptionValue(optionId, serializedStandaloneValue); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ReportStandaloneOptionValue('{optionId}'): {ex}");
+            }
+        }
+
+        public static bool TryImportStandaloneOption(string optionId, string serializedStandaloneValue)
+        {
+            try { return SecretOptionsEngine.TryImportStandaloneOption(optionId, serializedStandaloneValue); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in TryImportStandaloneOption('{optionId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static int ImportUnlockedStandaloneOptionsForMod(string modPackageId)
+        {
+            try { return SecretOptionsEngine.ImportUnlockedStandaloneOptionsForMod(modPackageId); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ImportUnlockedStandaloneOptionsForMod('{modPackageId}'): {ex}");
+                return 0;
+            }
+        }
+
+        public static void DrawBoolSecretOptionV12(Listing_Standard listing, string optionId, bool standaloneValue)
+        {
+            try { SecretOptionsEngine.DrawBoolSecretOptionV12(listing, optionId, standaloneValue); }
+            catch (Exception ex) { Log.Error($"[SpoilCheck.ABI] Isolated error in DrawBoolSecretOptionV12('{optionId}'): {ex}"); }
+        }
+
+        public static void DrawFloatSecretOptionV12(Listing_Standard listing, string optionId, float standaloneValue, float min, float max, float step, int displayModeInt, string format, string suffix)
+        {
+            try
+            {
+                bool hasExplicitMode = displayModeInt >= 0 && Enum.IsDefined(typeof(FloatDisplayMode), displayModeInt);
+                var mode = hasExplicitMode ? (FloatDisplayMode)displayModeInt : FloatDisplayMode.Raw;
+                SecretOptionsEngine.DrawFloatSecretOptionV12(listing, optionId, standaloneValue, min, max, step, hasExplicitMode, mode, format ?? "0.#", suffix ?? "");
+            }
+            catch (Exception ex) { Log.Error($"[SpoilCheck.ABI] Isolated error in DrawFloatSecretOptionV12('{optionId}'): {ex}"); }
+        }
+
+        public static void DrawIntSecretOptionV12(Listing_Standard listing, string optionId, int standaloneValue, int min, int max, int step, string suffix)
+        {
+            try { SecretOptionsEngine.DrawIntSecretOptionV12(listing, optionId, standaloneValue, min, max, step, suffix ?? ""); }
+            catch (Exception ex) { Log.Error($"[SpoilCheck.ABI] Isolated error in DrawIntSecretOptionV12('{optionId}'): {ex}"); }
+        }
+
         private static OpportunityContext BuildContext(
             Map map,
             IntVec3 focusCell,

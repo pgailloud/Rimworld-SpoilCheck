@@ -15,7 +15,7 @@ namespace SpoilCheck.Api
     public static class SpoilCheckApiV1
     {
         public const int ApiMajorVersion = 1;
-        public const int ApiMinorVersion = 1;
+        public const int ApiMinorVersion = 2;
 
         public static bool IsReady => SpoilCheckMod.IsInitialized;
 
@@ -41,6 +41,44 @@ namespace SpoilCheck.Api
             Photo.WaylithPhotoCapture.RegisterPhotoVisualDrawer(modPackageId, drawer);
 
         public static bool RegisterOption(SecretOptionDefinition option) => SecretRegistry.RegisterOption(option);
+
+        /// <summary>
+        /// Additive API v1.2: configures optional declared range, step, and float display mode for a secret option.
+        /// </summary>
+        public static bool ConfigureOptionMetadata(string optionId, bool hasRange, float min, float max, float step, FloatDisplayMode displayMode) =>
+            SecretOptionsEngine.ConfigureOptionMetadata(optionId, hasRange, min, max, step, displayMode);
+
+        /// <summary>
+        /// Additive API v1.2: sets a secret option value ONLY when already unlocked in the active profile,
+        /// strictly enforcing declared ValueType, range bounds, and step.
+        /// </summary>
+        public static bool SetUnlockedOptionValue<T>(string optionId, T value) =>
+            SecretOptionsEngine.TrySetUnlockedValue(optionId, value);
+
+        public static bool SetUnlockedBool(string optionId, bool value) => SecretOptionsEngine.TrySetUnlockedValue(optionId, value);
+        public static bool SetUnlockedInt(string optionId, int value) => SecretOptionsEngine.TrySetUnlockedValue(optionId, value);
+        public static bool SetUnlockedFloat(string optionId, float value) => SecretOptionsEngine.TrySetUnlockedValue(optionId, value);
+        public static bool SetUnlockedString(string optionId, string value) => SecretOptionsEngine.TrySetUnlockedValue(optionId, value);
+
+        /// <summary>
+        /// Additive API v1.2: resets a single unlocked option to mod default in the active profile.
+        /// </summary>
+        public static bool ResetUnlockedOption(string optionId) => SecretOptionsEngine.ResetUnlockedOption(optionId);
+
+        /// <summary>
+        /// Additive API v1.2: resets all already-unlocked secret options of a mod to mod defaults in the active profile.
+        /// Never alters locked options, other profiles, or standalone settings.
+        /// </summary>
+        public static int ResetUnlockedOptionsForMod(string modPackageId) => SecretOptionsEngine.ResetUnlockedOptionsForMod(modPackageId);
+
+        public static void ReportStandaloneOptionValue(string optionId, string serializedStandaloneValue) =>
+            SecretOptionsEngine.ReportStandaloneOptionValue(optionId, serializedStandaloneValue);
+
+        public static bool TryImportStandaloneOption(string optionId, string serializedStandaloneValue = null) =>
+            SecretOptionsEngine.TryImportStandaloneOption(optionId, serializedStandaloneValue);
+
+        public static int ImportUnlockedStandaloneOptionsForMod(string modPackageId) =>
+            SecretOptionsEngine.ImportUnlockedStandaloneOptionsForMod(modPackageId);
 
         public static bool NotifyInstant(string secretId, OpportunityContext context) => ObservationManager.NotifyInstant(secretId, context);
 
@@ -73,6 +111,15 @@ namespace SpoilCheck.Api
 
         public static void DrawIntSecretOption(Listing_Standard listing, string optionId, int min, int max, string suffix = "") =>
             SecretOptionsEngine.DrawIntSecretOption(listing, optionId, min, max, suffix);
+
+        public static void DrawBoolSecretOptionV12(Listing_Standard listing, string optionId, bool standaloneValue) =>
+            SecretOptionsEngine.DrawBoolSecretOptionV12(listing, optionId, standaloneValue);
+
+        public static void DrawFloatSecretOptionV12(Listing_Standard listing, string optionId, float standaloneValue, float min, float max, float step, FloatDisplayMode displayMode, string format = "0.#", string suffix = "") =>
+            SecretOptionsEngine.DrawFloatSecretOptionV12(listing, optionId, standaloneValue, min, max, step, displayMode, format, suffix);
+
+        public static void DrawIntSecretOptionV12(Listing_Standard listing, string optionId, int standaloneValue, int min, int max, int step, string suffix = "") =>
+            SecretOptionsEngine.DrawIntSecretOptionV12(listing, optionId, standaloneValue, min, max, step, suffix);
 
         public static event Action OnEffectiveOptionsChanged
         {

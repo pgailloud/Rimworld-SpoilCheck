@@ -1,5 +1,5 @@
 // ============================================================================
-// SpoilCheckBridge.cs — Public Zero-Reference Integration Bridge (ABI v1.0 / v1.1)
+// SpoilCheckBridge.cs — Public Zero-Reference Integration Bridge (ABI v1.0 / v1.1 / v1.2)
 // Drop this single file into any RimWorld 1.7 mod (no reference to SpoilCheck.dll).
 // Safe when Spoil Check is absent, older/newer incompatible major version,
 // not yet initialized, or encountering runtime faults.
@@ -66,6 +66,39 @@ namespace SpoilCheck.Bridge
         SpoiledAndEncountered = 4
     }
 
+    public enum BridgeFloatDisplayMode
+    {
+        Raw = 0,
+        PercentRatio = 1,
+        PercentDirect = 2,
+        Multiplier = 3
+    }
+
+    /// <summary>
+    /// Value-type formatting specification for the v1.2 DrawFloatSecretOption overload.
+    /// Using a struct guarantees zero CS0121 overload ambiguity with v1.0/v1.1 positional,
+    /// optional, named, or null string arguments.
+    /// </summary>
+    public struct BridgeFloatOptionFormat
+    {
+        public float Step;
+        public BridgeFloatDisplayMode DisplayMode;
+        public string Format;
+        public string Suffix;
+        public string FallbackTooltip;
+    }
+
+    /// <summary>
+    /// Value-type formatting specification for the v1.2 DrawIntSecretOption overload.
+    /// Using a struct guarantees zero CS0121 overload ambiguity with v1.0/v1.1 calls.
+    /// </summary>
+    public struct BridgeIntOptionFormat
+    {
+        public int Step;
+        public string Suffix;
+        public string FallbackTooltip;
+    }
+
     public sealed class BridgeSecretRegistration
     {
         public string Id;
@@ -101,6 +134,12 @@ namespace SpoilCheck.Bridge
         public int ValueTypeCode; // 0=bool, 1=int, 2=float, 3=string
         public string SerializedDefault;
         public string[] RequiredSecretIds;
+        // Additive v1.2 optional range, step & display mode metadata
+        public bool HasRange;
+        public float MinValue;
+        public float MaxValue;
+        public float Step;
+        public BridgeFloatDisplayMode DisplayMode = BridgeFloatDisplayMode.Raw;
 
         public static BridgeOptionRegistration Bool(string optionId, string modPackageId, string labelKey, string tooltipKey, bool defaultValue, params string[] requiredSecretIds) =>
             new BridgeOptionRegistration
@@ -168,6 +207,20 @@ namespace SpoilCheck.Bridge
         private static readonly List<Action> queuedOptionListeners = new List<Action>();
         private static readonly List<KeyValuePair<string, bool>> queuedAttentiveModes = new List<KeyValuePair<string, bool>>();
         private static readonly List<KeyValuePair<string, Action<Map, CellRect>>> queuedVisualDrawers = new List<KeyValuePair<string, Action<Map, CellRect>>>();
+        private static readonly List<QueuedOptionMetadata> queuedOptionMetadata = new List<QueuedOptionMetadata>();
+
+        private sealed class QueuedOptionMetadata
+        {
+            public string OptionId;
+            public bool HasRange;
+            public float Min;
+            public float Max;
+            public float Step;
+            public BridgeFloatDisplayMode DisplayMode;
+        }
+
+        private delegate void DrawFloatV12Delegate(Listing_Standard listing, string optionId, float standaloneValue, float min, float max, float step, int displayModeInt, string format, string suffix);
+        private delegate void DrawIntV12Delegate(Listing_Standard listing, string optionId, int standaloneValue, int min, int max, int step, string suffix);
 
         private delegate bool RegisterSecretDelegate(
             string id,
@@ -213,6 +266,20 @@ namespace SpoilCheck.Bridge
         // Optional ABI v1.1 additive delegates (null when running against an older v1.0 Spoil Check)
         private static Func<string, bool, bool> fnConfigureSecretAttentiveMode;
         private static Action<string, Action<Map, CellRect>> fnRegisterPhotoVisualDrawer;
+        // Optional ABI v1.2 additive delegates (null when running against an older v1.0 / v1.1 Spoil Check)
+        private static Func<string, bool, float, float, float, int, bool> fnConfigureOptionMetadata;
+        private static Func<string, bool, bool> fnSetUnlockedBool;
+        private static Func<string, int, bool> fnSetUnlockedInt;
+        private static Func<string, float, bool> fnSetUnlockedFloat;
+        private static Func<string, string, bool> fnSetUnlockedString;
+        private static Func<string, bool> fnResetUnlockedOption;
+        private static Func<string, int> fnResetUnlockedOptionsForMod;
+        private static Action<string, string> fnReportStandaloneOptionValue;
+        private static Func<string, string, bool> fnTryImportStandaloneOption;
+        private static Func<string, int> fnImportUnlockedStandaloneOptionsForMod;
+        private static Action<Listing_Standard, string, bool> fnDrawBoolV12;
+        private static DrawFloatV12Delegate fnDrawFloatV12;
+        private static DrawIntV12Delegate fnDrawIntV12;
 
         public static BridgeStatus Status
         {
@@ -393,6 +460,20 @@ namespace SpoilCheck.Bridge
             // Optional v1.1 methods: bind softly if available
             fnConfigureSecretAttentiveMode = TryBindOptional<Func<string, bool, bool>>(t, "ConfigureSecretAttentiveMode");
             fnRegisterPhotoVisualDrawer = TryBindOptional<Action<string, Action<Map, CellRect>>>(t, "RegisterPhotoVisualDrawer");
+            // Optional v1.2 methods: bind softly if available
+            fnConfigureOptionMetadata = TryBindOptional<Func<string, bool, float, float, float, int, bool>>(t, "ConfigureOptionMetadata");
+            fnSetUnlockedBool = TryBindOptional<Func<string, bool, bool>>(t, "SetUnlockedBool");
+            fnSetUnlockedInt = TryBindOptional<Func<string, int, bool>>(t, "SetUnlockedInt");
+            fnSetUnlockedFloat = TryBindOptional<Func<string, float, bool>>(t, "SetUnlockedFloat");
+            fnSetUnlockedString = TryBindOptional<Func<string, string, bool>>(t, "SetUnlockedString");
+            fnResetUnlockedOption = TryBindOptional<Func<string, bool>>(t, "ResetUnlockedOption");
+            fnResetUnlockedOptionsForMod = TryBindOptional<Func<string, int>>(t, "ResetUnlockedOptionsForMod");
+            fnReportStandaloneOptionValue = TryBindOptional<Action<string, string>>(t, "ReportStandaloneOptionValue");
+            fnTryImportStandaloneOption = TryBindOptional<Func<string, string, bool>>(t, "TryImportStandaloneOption");
+            fnImportUnlockedStandaloneOptionsForMod = TryBindOptional<Func<string, int>>(t, "ImportUnlockedStandaloneOptionsForMod");
+            fnDrawBoolV12 = TryBindOptional<Action<Listing_Standard, string, bool>>(t, "DrawBoolSecretOptionV12");
+            fnDrawFloatV12 = TryBindOptional<DrawFloatV12Delegate>(t, "DrawFloatSecretOptionV12");
+            fnDrawIntV12 = TryBindOptional<DrawIntV12Delegate>(t, "DrawIntSecretOptionV12");
         }
 
         private static TDelegate Bind<TDelegate>(Type t, string methodName) where TDelegate : Delegate
@@ -477,6 +558,14 @@ namespace SpoilCheck.Bridge
             for (int i = 0; i < queuedOptions.Count; i++)
                 InvokeRegisterOption(queuedOptions[i]);
             queuedOptions.Clear();
+
+            for (int i = 0; i < queuedOptionMetadata.Count; i++)
+            {
+                var m = queuedOptionMetadata[i];
+                if (fnConfigureOptionMetadata != null)
+                    SafeCall(() => fnConfigureOptionMetadata(m.OptionId, m.HasRange, m.Min, m.Max, m.Step, (int)m.DisplayMode), false);
+            }
+            queuedOptionMetadata.Clear();
 
             for (int i = 0; i < queuedOptionListeners.Count; i++)
                 SafeCall(() => fnSubscribeOptionsChanged(queuedOptionListeners[i]));
@@ -589,7 +678,7 @@ namespace SpoilCheck.Bridge
 
         private static bool InvokeRegisterOption(BridgeOptionRegistration o)
         {
-            return SafeCall(() => fnRegisterOption(
+            bool ok = SafeCall(() => fnRegisterOption(
                 o.OptionId,
                 o.ModPackageId,
                 o.LabelKey,
@@ -599,6 +688,38 @@ namespace SpoilCheck.Bridge
                 o.ValueTypeCode,
                 o.SerializedDefault,
                 o.RequiredSecretIds), false);
+
+            if (ok && (o.HasRange || o.Step > 0f || o.DisplayMode != BridgeFloatDisplayMode.Raw) && fnConfigureOptionMetadata != null)
+            {
+                SafeCall(() => fnConfigureOptionMetadata(o.OptionId, o.HasRange, o.MinValue, o.MaxValue, o.Step, (int)o.DisplayMode), false);
+            }
+            return ok;
+        }
+
+        /// <summary>
+        /// Additive v1.2: configures optional declared range, step, and float display mode for an option.
+        /// Safe no-op returning false when Spoil Check is absent or running an older ABI v1.0 / v1.1 host.
+        /// </summary>
+        public static bool ConfigureOptionMetadata(string optionId, bool hasRange, float min, float max, float step = 0f, BridgeFloatDisplayMode displayMode = BridgeFloatDisplayMode.Raw)
+        {
+            if (string.IsNullOrEmpty(optionId)) return false;
+            EnsureBound();
+            if (status == BridgeStatus.NotYetInitialized)
+            {
+                queuedOptionMetadata.Add(new QueuedOptionMetadata
+                {
+                    OptionId = optionId,
+                    HasRange = hasRange,
+                    Min = min,
+                    Max = max,
+                    Step = step,
+                    DisplayMode = displayMode
+                });
+                return true;
+            }
+            if (status != BridgeStatus.Active || fnConfigureOptionMetadata == null)
+                return false;
+            return SafeCall(() => fnConfigureOptionMetadata(optionId, hasRange, min, max, step, (int)displayMode), false);
         }
 
         public static bool NotifyInstant(string secretId, BridgeOpportunityContext ctx)
@@ -667,6 +788,84 @@ namespace SpoilCheck.Bridge
             return SafeCall(() => fnGetEffectiveString(optionId, modDefault), modDefault);
         }
 
+        /// <summary>
+        /// Additive v1.2: sets an already-unlocked bool option in the active profile.
+        /// Returns false without modifying anything if locked, wrong type, absent, or on older ABI v1.0/v1.1 host.
+        /// </summary>
+        public static bool SetUnlockedBool(string optionId, bool value)
+        {
+            if (!IsActive || fnSetUnlockedBool == null) return false;
+            return SafeCall(() => fnSetUnlockedBool(optionId, value), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: sets an already-unlocked int option in the active profile (clamped to declared bounds/step).
+        /// </summary>
+        public static bool SetUnlockedInt(string optionId, int value)
+        {
+            if (!IsActive || fnSetUnlockedInt == null) return false;
+            return SafeCall(() => fnSetUnlockedInt(optionId, value), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: sets an already-unlocked float option in the active profile (rejects NaN/Infinity; clamped to declared bounds/step).
+        /// </summary>
+        public static bool SetUnlockedFloat(string optionId, float value)
+        {
+            if (!IsActive || fnSetUnlockedFloat == null) return false;
+            return SafeCall(() => fnSetUnlockedFloat(optionId, value), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: sets an already-unlocked string option in the active profile.
+        /// </summary>
+        public static bool SetUnlockedString(string optionId, string value)
+        {
+            if (!IsActive || fnSetUnlockedString == null) return false;
+            return SafeCall(() => fnSetUnlockedString(optionId, value), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: resets a single already-unlocked option to mod default in the active profile.
+        /// </summary>
+        public static bool ResetUnlockedOption(string optionId)
+        {
+            if (!IsActive || fnResetUnlockedOption == null) return false;
+            return SafeCall(() => fnResetUnlockedOption(optionId), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: resets all already-unlocked secret options of a mod to their mod defaults in the active profile.
+        /// Locked options, other profiles, and standalone settings are never modified.
+        /// </summary>
+        public static int ResetUnlockedOptionsForMod(string modPackageId)
+        {
+            if (!IsActive || fnResetUnlockedOptionsForMod == null) return 0;
+            return SafeCall(() => fnResetUnlockedOptionsForMod(modPackageId), 0);
+        }
+
+        /// <summary>
+        /// Additive v1.2: reports a mod's current standalone ModSettings value (in-memory only) so the header
+        /// can show a sober non-revealing notice for locked customizations and voluntary import actions for unlocked options.
+        /// </summary>
+        public static void ReportStandaloneOptionValue(string optionId, string serializedStandaloneValue)
+        {
+            if (!IsActive || fnReportStandaloneOptionValue == null) return;
+            SafeCall(() => fnReportStandaloneOptionValue(optionId, serializedStandaloneValue));
+        }
+
+        public static bool TryImportStandaloneOption(string optionId, string serializedStandaloneValue = null)
+        {
+            if (!IsActive || fnTryImportStandaloneOption == null) return false;
+            return SafeCall(() => fnTryImportStandaloneOption(optionId, serializedStandaloneValue), false);
+        }
+
+        public static int ImportUnlockedStandaloneOptionsForMod(string modPackageId)
+        {
+            if (!IsActive || fnImportUnlockedStandaloneOptionsForMod == null) return 0;
+            return SafeCall(() => fnImportUnlockedStandaloneOptionsForMod(modPackageId), 0);
+        }
+
         public static void DrawModSecretOptionsHeader(Listing_Standard listing, string modPackageId)
         {
             if (!IsActive) return;
@@ -680,29 +879,140 @@ namespace SpoilCheck.Bridge
                 listing.CheckboxLabeled(fallbackLabel, ref fallbackSettingValue, fallbackTooltip);
                 return;
             }
-            SafeCall(() => fnDrawBool(listing, optionId));
+            bool standalone = fallbackSettingValue;
+            if (fnDrawBoolV12 != null)
+                SafeCall(() => fnDrawBoolV12(listing, optionId, standalone));
+            else
+                SafeCall(() => fnDrawBool(listing, optionId));
         }
 
         public static void DrawFloatSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref float fallbackSettingValue, float min, float max, string format = "0.#", string suffix = "")
         {
             if (!IsActive)
             {
-                listing.Label($"{fallbackLabel}: {fallbackSettingValue.ToString(format, CultureInfo.InvariantCulture)}{suffix}");
+                string formatted = FormatFloatStandalone(fallbackSettingValue, BridgeFloatDisplayMode.Raw, format, suffix);
+                listing.Label(FormatLabelValueStandalone(fallbackLabel, formatted));
                 fallbackSettingValue = listing.Slider(fallbackSettingValue, min, max);
                 return;
             }
-            SafeCall(() => fnDrawFloat(listing, optionId, min, max, format, suffix));
+            float standalone = fallbackSettingValue;
+            if (fnDrawFloatV12 != null)
+                SafeCall(() => fnDrawFloatV12(listing, optionId, standalone, min, max, 0f, -1, format ?? "0.#", suffix ?? ""));
+            else
+                SafeCall(() => fnDrawFloat(listing, optionId, min, max, format, suffix));
+        }
+
+        /// <summary>
+        /// Additive v1.2 overload supporting configurable step, localized display modes (Raw / PercentRatio / PercentDirect / Multiplier),
+        /// standalone tooltips, and voluntary standalone migration. Uses a struct parameter to guarantee zero CS0121 ambiguity.
+        /// </summary>
+        public static void DrawFloatSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref float fallbackSettingValue, float min, float max, BridgeFloatOptionFormat options)
+        {
+            string fmt = string.IsNullOrEmpty(options.Format) ? "0.#" : options.Format;
+            string suf = options.Suffix ?? string.Empty;
+            float step = options.Step > 0f ? options.Step : 0f;
+
+            if (!IsActive)
+            {
+                string formatted = FormatFloatStandalone(fallbackSettingValue, options.DisplayMode, fmt, suf);
+                listing.Label(FormatLabelValueStandalone(fallbackLabel, formatted), tooltip: string.IsNullOrEmpty(options.FallbackTooltip) ? null : options.FallbackTooltip);
+                float next = listing.Slider(fallbackSettingValue, min, max);
+                if (step > 0f)
+                    next = min + (float)Math.Round((next - min) / step) * step;
+                fallbackSettingValue = Math.Max(min, Math.Min(max, next));
+                return;
+            }
+
+            float standalone = fallbackSettingValue;
+            if (fnDrawFloatV12 != null)
+                SafeCall(() => fnDrawFloatV12(listing, optionId, standalone, min, max, step, (int)options.DisplayMode, fmt, suf));
+            else
+                SafeCall(() => fnDrawFloat(listing, optionId, min, max, fmt, suf));
         }
 
         public static void DrawIntSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref int fallbackSettingValue, int min, int max, string suffix = "")
         {
             if (!IsActive)
             {
-                listing.Label($"{fallbackLabel}: {fallbackSettingValue}{suffix}");
+                string formatted = FormatIntStandalone(fallbackSettingValue, suffix);
+                listing.Label(FormatLabelValueStandalone(fallbackLabel, formatted));
                 fallbackSettingValue = (int)Math.Round(listing.Slider(fallbackSettingValue, min, max));
                 return;
             }
-            SafeCall(() => fnDrawInt(listing, optionId, min, max, suffix));
+            int standalone = fallbackSettingValue;
+            if (fnDrawIntV12 != null)
+                SafeCall(() => fnDrawIntV12(listing, optionId, standalone, min, max, 1, suffix ?? ""));
+            else
+                SafeCall(() => fnDrawInt(listing, optionId, min, max, suffix));
+        }
+
+        /// <summary>
+        /// Additive v1.2 overload supporting configurable integer step, localized suffix, standalone tooltip,
+        /// and voluntary standalone migration. Uses a struct parameter to guarantee zero CS0121 ambiguity.
+        /// </summary>
+        public static void DrawIntSecretOption(Listing_Standard listing, string optionId, string fallbackLabel, ref int fallbackSettingValue, int min, int max, BridgeIntOptionFormat options)
+        {
+            int step = options.Step > 1 ? options.Step : 1;
+            string suf = options.Suffix ?? string.Empty;
+
+            if (!IsActive)
+            {
+                string formatted = FormatIntStandalone(fallbackSettingValue, suf);
+                listing.Label(FormatLabelValueStandalone(fallbackLabel, formatted), tooltip: string.IsNullOrEmpty(options.FallbackTooltip) ? null : options.FallbackTooltip);
+                int raw = (int)Math.Round(listing.Slider(fallbackSettingValue, min, max));
+                if (step > 1)
+                    raw = min + (int)Math.Round((double)(raw - min) / step) * step;
+                fallbackSettingValue = Math.Max(min, Math.Min(max, raw));
+                return;
+            }
+
+            int standalone = fallbackSettingValue;
+            if (fnDrawIntV12 != null)
+                SafeCall(() => fnDrawIntV12(listing, optionId, standalone, min, max, step, suf));
+            else
+                SafeCall(() => fnDrawInt(listing, optionId, min, max, suf));
+        }
+
+        private static bool IsFrenchCulture()
+        {
+            string name = CultureInfo.CurrentCulture?.TwoLetterISOLanguageName;
+            if (string.Equals(name, "fr", StringComparison.OrdinalIgnoreCase))
+                return true;
+            string rwLang = LanguageDatabase.activeLanguage?.folderName;
+            return !string.IsNullOrEmpty(rwLang) && rwLang.IndexOf("French", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string FormatLabelValueStandalone(string label, string value)
+        {
+            return IsFrenchCulture() ? $"{label} : {value}" : $"{label}: {value}";
+        }
+
+        private static string FormatFloatStandalone(float value, BridgeFloatDisplayMode mode, string format, string suffix)
+        {
+            string fmt = string.IsNullOrEmpty(format) ? "0.#" : format;
+            var culture = CultureInfo.CurrentCulture;
+            bool fr = IsFrenchCulture();
+            switch (mode)
+            {
+                case BridgeFloatDisplayMode.PercentRatio:
+                    return (value * 100f).ToString(fmt, culture) + (fr ? " %" : "%");
+                case BridgeFloatDisplayMode.PercentDirect:
+                    return value.ToString(fmt, culture) + (fr ? " %" : "%");
+                case BridgeFloatDisplayMode.Multiplier:
+                    return value.ToString(fmt, culture) + (fr ? " ×" : "x");
+                default:
+                    if (string.Equals(suffix, "%", StringComparison.Ordinal))
+                        return value.ToString(fmt, culture) + (fr ? " %" : "%");
+                    return value.ToString(fmt, culture) + (suffix ?? string.Empty);
+            }
+        }
+
+        private static string FormatIntStandalone(int value, string suffix)
+        {
+            string num = value.ToString(CultureInfo.CurrentCulture);
+            if (string.Equals(suffix, "%", StringComparison.Ordinal))
+                return num + (IsFrenchCulture() ? " %" : "%");
+            return num + (suffix ?? string.Empty);
         }
 
         public static void SubscribeEffectiveOptionsChanged(Action callback)

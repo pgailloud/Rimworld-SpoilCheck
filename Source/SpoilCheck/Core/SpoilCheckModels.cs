@@ -57,6 +57,14 @@ namespace SpoilCheck.Core
         SpoiledAndEncountered = 4
     }
 
+    public enum FloatDisplayMode
+    {
+        Raw = 0,
+        PercentRatio = 1,
+        PercentDirect = 2,
+        Multiplier = 3
+    }
+
     public sealed class SecretDefinition
     {
         public string Id;
@@ -65,6 +73,7 @@ namespace SpoilCheck.Core
         public string OwnerModName;
         public List<string> RelatedModPackageIds = new List<string>();
         public List<string> RequiredModPackageIds = new List<string>();
+        public List<string> AnyRequiredModPackageIds = new List<string>();
 
         public string TitleKey;
         public string HintKey;
@@ -75,6 +84,7 @@ namespace SpoilCheck.Core
         public string FallbackHint;
         public string FallbackReveal;
 
+        public ObservationFlags PrerequisiteFlags = ObservationFlags.None;
         public ObservationFlags ObservationFlags = ObservationFlags.UnfoggedZone | ObservationFlags.DirectObservation;
         public ConditionCombineMode CombineMode = ConditionCombineMode.AllOf;
         public ObservationLevel ObservationLevel = ObservationLevel.Normal;
@@ -308,6 +318,11 @@ namespace SpoilCheck.Core
         public Type ValueType;
         public object DefaultValue;
         public List<string> RequiredSecretIds = new List<string>();
+        public bool HasRange;
+        public float MinValue;
+        public float MaxValue;
+        public float Step;
+        public FloatDisplayMode DisplayMode = FloatDisplayMode.Raw;
 
         public string GetLabel()
         {
