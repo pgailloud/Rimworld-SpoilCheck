@@ -451,6 +451,106 @@ namespace SpoilCheck.Api
             catch (Exception ex) { Log.Error($"[SpoilCheck.ABI] Isolated error in DrawIntSecretOptionV12('{optionId}'): {ex}"); }
         }
 
+        public static bool RegisterSecretV12(
+            string id,
+            int categoryInt,
+            string ownerModPackageId,
+            string ownerModName,
+            string[] relatedModPackageIds,
+            string[] requiredModPackageIds,
+            string[] anyRequiredModPackageIds,
+            string titleKey,
+            string hintKey,
+            string revealKey,
+            string fallbackTitle,
+            string fallbackHint,
+            string fallbackReveal,
+            int prerequisiteFlagsInt,
+            int observationFlagsInt,
+            int combineModeInt,
+            int observationLevelInt,
+            float attentiveDurationSeconds,
+            bool attentiveCumulative,
+            bool observableAfterAction,
+            bool allowMissedOpportunityLetter,
+            string[] linkedOptionIds)
+        {
+            try
+            {
+                var def = new SecretDefinition
+                {
+                    Id = id,
+                    Category = Enum.IsDefined(typeof(SecretCategory), categoryInt) ? (SecretCategory)categoryInt : SecretCategory.Discovery,
+                    OwnerModPackageId = ownerModPackageId,
+                    OwnerModName = ownerModName,
+                    RelatedModPackageIds = relatedModPackageIds != null ? new List<string>(relatedModPackageIds) : new List<string>(),
+                    RequiredModPackageIds = requiredModPackageIds != null ? new List<string>(requiredModPackageIds) : new List<string>(),
+                    AnyRequiredModPackageIds = anyRequiredModPackageIds != null ? new List<string>(anyRequiredModPackageIds) : new List<string>(),
+                    TitleKey = titleKey,
+                    HintKey = hintKey,
+                    RevealKey = revealKey,
+                    FallbackTitle = fallbackTitle,
+                    FallbackHint = fallbackHint,
+                    FallbackReveal = fallbackReveal,
+                    PrerequisiteFlags = (ObservationFlags)prerequisiteFlagsInt,
+                    ObservationFlags = (ObservationFlags)observationFlagsInt,
+                    CombineMode = combineModeInt == 1 ? ConditionCombineMode.AnyOf : ConditionCombineMode.AllOf,
+                    ObservationLevel = Enum.IsDefined(typeof(ObservationLevel), observationLevelInt) ? (ObservationLevel)observationLevelInt : ObservationLevel.Normal,
+                    AttentiveDurationSeconds = attentiveDurationSeconds,
+                    AttentiveCumulative = attentiveCumulative,
+                    ObservableAfterAction = observableAfterAction,
+                    AllowMissedOpportunityLetter = allowMissedOpportunityLetter,
+                    LinkedOptionIds = linkedOptionIds != null ? new List<string>(linkedOptionIds) : new List<string>()
+                };
+                return SecretRegistry.RegisterSecret(def);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in RegisterSecretV12('{id}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool ConfigureSecretAnyRequiredMods(string secretId, string[] anyRequiredModPackageIds)
+        {
+            try { return SecretRegistry.ConfigureSecretAnyRequiredMods(secretId, anyRequiredModPackageIds); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ConfigureSecretAnyRequiredMods('{secretId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static bool ConfigureSecretPrerequisites(string secretId, int prerequisiteFlagsInt)
+        {
+            try { return SecretRegistry.ConfigureSecretPrerequisites(secretId, (ObservationFlags)prerequisiteFlagsInt); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in ConfigureSecretPrerequisites('{secretId}'): {ex}");
+                return false;
+            }
+        }
+
+        public static int GetActiveOpportunityCount(string modPackageId)
+        {
+            try { return ObservationManager.GetActiveOpportunityCount(modPackageId); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in GetActiveOpportunityCount('{modPackageId}'): {ex}");
+                return 0;
+            }
+        }
+
+        public static string[] GetActiveOpportunitySecretIds(string modPackageId)
+        {
+            try { return ObservationManager.GetActiveOpportunitySecretIds(modPackageId); }
+            catch (Exception ex)
+            {
+                Log.Error($"[SpoilCheck.ABI] Isolated error in GetActiveOpportunitySecretIds('{modPackageId}'): {ex}");
+                return Array.Empty<string>();
+            }
+        }
+
         private static OpportunityContext BuildContext(
             Map map,
             IntVec3 focusCell,

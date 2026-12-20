@@ -48,6 +48,7 @@ namespace SpoilCheck.Core
 
             NormalizePackageList(def.RelatedModPackageIds);
             NormalizePackageList(def.RequiredModPackageIds);
+            NormalizePackageList(def.AnyRequiredModPackageIds);
 
             if (!string.IsNullOrEmpty(def.OwnerModPackageId) &&
                 def.Category != SecretCategory.Interaction &&
@@ -127,11 +128,35 @@ namespace SpoilCheck.Core
             }
         }
 
+        public static bool ConfigureSecretAnyRequiredMods(string secretId, IEnumerable<string> anyRequiredModPackageIds)
+        {
+            var def = TryGetSecret(secretId);
+            if (def == null)
+                return false;
+            def.AnyRequiredModPackageIds = anyRequiredModPackageIds != null
+                ? new List<string>(anyRequiredModPackageIds)
+                : new List<string>();
+            NormalizePackageList(def.AnyRequiredModPackageIds);
+            OnRegistryChanged?.Invoke();
+            return true;
+        }
+
+        public static bool ConfigureSecretPrerequisites(string secretId, ObservationFlags prerequisiteFlags)
+        {
+            var def = TryGetSecret(secretId);
+            if (def == null)
+                return false;
+            def.PrerequisiteFlags = prerequisiteFlags;
+            OnRegistryChanged?.Invoke();
+            return true;
+        }
+
         public static bool IsSecretAvailable(SecretDefinition def)
         {
             if (def == null)
                 return false;
 
+            // 1. ALL RequiredMods must be active (AND)
             if (def.RequiredModPackageIds != null)
             {
                 for (int i = 0; i < def.RequiredModPackageIds.Count; i++)
@@ -142,12 +167,36 @@ namespace SpoilCheck.Core
                 }
             }
 
+            // 2. If AnyRequiredMods is declared, AT LEAST ONE must be active (OR)
+            bool hasAnyRequired = def.AnyRequiredModPackageIds != null && def.AnyRequiredModPackageIds.Count > 0;
+            if (hasAnyRequired)
+            {
+                bool anyActive = false;
+                for (int i = 0; i < def.AnyRequiredModPackageIds.Count; i++)
+                {
+                    var optMod = def.AnyRequiredModPackageIds[i];
+                    if (!string.IsNullOrEmpty(optMod) && IsModActive(optMod))
+                    {
+                        anyActive = true;
+                        break;
+                    }
+                }
+                if (!anyActive)
+                    return false;
+            }
+
+            // 3. For Interaction secrets, all RelatedMods NOT listed in AnyRequiredMods must be active
+            // (RelatedMods listed inside AnyRequiredMods are governed by the OR check above).
             if (def.Category == SecretCategory.Interaction && def.RelatedModPackageIds != null)
             {
                 for (int i = 0; i < def.RelatedModPackageIds.Count; i++)
                 {
                     var rel = def.RelatedModPackageIds[i];
-                    if (!string.IsNullOrEmpty(rel) && !IsModActive(rel))
+                    if (string.IsNullOrEmpty(rel))
+                        continue;
+                    if (hasAnyRequired && def.AnyRequiredModPackageIds.Contains(rel, StringComparer.OrdinalIgnoreCase))
+                        continue;
+                    if (!IsModActive(rel))
                         return false;
                 }
             }

@@ -107,12 +107,16 @@ namespace SpoilCheck.Bridge
         public string OwnerModName;
         public string[] RelatedModPackageIds;
         public string[] RequiredModPackageIds;
+        // Additive v1.2: OR-required mod dependencies (if non-empty, at least one must be active)
+        public string[] AnyRequiredModPackageIds;
         public string TitleKey;
         public string HintKey;
         public string RevealKey;
         public string FallbackTitle;
         public string FallbackHint;
         public string FallbackReveal;
+        // Additive v1.2: explicit mandatory AND prerequisites evaluated prior to ObservationFlags
+        public BridgeObservationFlags PrerequisiteFlags = BridgeObservationFlags.None;
         public BridgeObservationFlags ObservationFlags = BridgeObservationFlags.UnfoggedZone | BridgeObservationFlags.DirectObservation;
         public BridgeConditionCombineMode CombineMode = BridgeConditionCombineMode.AllOf;
         public BridgeObservationLevel ObservationLevel = BridgeObservationLevel.Normal;
@@ -205,9 +209,13 @@ namespace SpoilCheck.Bridge
         private static readonly List<BridgeSecretRegistration> queuedSecrets = new List<BridgeSecretRegistration>();
         private static readonly List<BridgeOptionRegistration> queuedOptions = new List<BridgeOptionRegistration>();
         private static readonly List<Action> queuedOptionListeners = new List<Action>();
+        private static readonly List<Action> queuedReadyListeners = new List<Action>();
         private static readonly List<KeyValuePair<string, bool>> queuedAttentiveModes = new List<KeyValuePair<string, bool>>();
+        private static readonly List<KeyValuePair<string, string[]>> queuedAnyRequiredMods = new List<KeyValuePair<string, string[]>>();
+        private static readonly List<KeyValuePair<string, BridgeObservationFlags>> queuedPrerequisiteFlags = new List<KeyValuePair<string, BridgeObservationFlags>>();
         private static readonly List<KeyValuePair<string, Action<Map, CellRect>>> queuedVisualDrawers = new List<KeyValuePair<string, Action<Map, CellRect>>>();
         private static readonly List<QueuedOptionMetadata> queuedOptionMetadata = new List<QueuedOptionMetadata>();
+        private static readonly HashSet<string> warnedUnsupportedV12Secrets = new HashSet<string>(StringComparer.Ordinal);
 
         private sealed class QueuedOptionMetadata
         {
@@ -218,6 +226,30 @@ namespace SpoilCheck.Bridge
             public float Step;
             public BridgeFloatDisplayMode DisplayMode;
         }
+
+        private delegate bool RegisterSecretV12Delegate(
+            string id,
+            int categoryInt,
+            string ownerModPackageId,
+            string ownerModName,
+            string[] relatedModPackageIds,
+            string[] requiredModPackageIds,
+            string[] anyRequiredModPackageIds,
+            string titleKey,
+            string hintKey,
+            string revealKey,
+            string fallbackTitle,
+            string fallbackHint,
+            string fallbackReveal,
+            int prerequisiteFlagsInt,
+            int observationFlagsInt,
+            int combineModeInt,
+            int observationLevelInt,
+            float attentiveDurationSeconds,
+            bool attentiveCumulative,
+            bool observableAfterAction,
+            bool allowMissedOpportunityLetter,
+            string[] linkedOptionIds);
 
         private delegate void DrawFloatV12Delegate(Listing_Standard listing, string optionId, float standaloneValue, float min, float max, float step, int displayModeInt, string format, string suffix);
         private delegate void DrawIntV12Delegate(Listing_Standard listing, string optionId, int standaloneValue, int min, int max, int step, string suffix);
@@ -280,6 +312,11 @@ namespace SpoilCheck.Bridge
         private static Action<Listing_Standard, string, bool> fnDrawBoolV12;
         private static DrawFloatV12Delegate fnDrawFloatV12;
         private static DrawIntV12Delegate fnDrawIntV12;
+        private static RegisterSecretV12Delegate fnRegisterSecretV12;
+        private static Func<string, string[], bool> fnConfigureSecretAnyRequiredMods;
+        private static Func<string, int, bool> fnConfigureSecretPrerequisites;
+        private static Func<string, int> fnGetActiveOpportunityCount;
+        private static Func<string, string[]> fnGetActiveOpportunitySecretIds;
 
         public static BridgeStatus Status
         {
@@ -474,6 +511,11 @@ namespace SpoilCheck.Bridge
             fnDrawBoolV12 = TryBindOptional<Action<Listing_Standard, string, bool>>(t, "DrawBoolSecretOptionV12");
             fnDrawFloatV12 = TryBindOptional<DrawFloatV12Delegate>(t, "DrawFloatSecretOptionV12");
             fnDrawIntV12 = TryBindOptional<DrawIntV12Delegate>(t, "DrawIntSecretOptionV12");
+            fnRegisterSecretV12 = TryBindOptional<RegisterSecretV12Delegate>(t, "RegisterSecretV12");
+            fnConfigureSecretAnyRequiredMods = TryBindOptional<Func<string, string[], bool>>(t, "ConfigureSecretAnyRequiredMods");
+            fnConfigureSecretPrerequisites = TryBindOptional<Func<string, int, bool>>(t, "ConfigureSecretPrerequisites");
+            fnGetActiveOpportunityCount = TryBindOptional<Func<string, int>>(t, "GetActiveOpportunityCount");
+            fnGetActiveOpportunitySecretIds = TryBindOptional<Func<string, string[]>>(t, "GetActiveOpportunitySecretIds");
         }
 
         private static TDelegate Bind<TDelegate>(Type t, string methodName) where TDelegate : Delegate
@@ -555,6 +597,26 @@ namespace SpoilCheck.Bridge
             }
             queuedAttentiveModes.Clear();
 
+            for (int i = 0; i < queuedAnyRequiredMods.Count; i++)
+            {
+                var kv = queuedAnyRequiredMods[i];
+                if (fnConfigureSecretAnyRequiredMods != null)
+                    SafeCall(() => fnConfigureSecretAnyRequiredMods(kv.Key, kv.Value), false);
+                else
+                    WarnUnsupportedV12Secret(kv.Key, "AnyRequiredMods");
+            }
+            queuedAnyRequiredMods.Clear();
+
+            for (int i = 0; i < queuedPrerequisiteFlags.Count; i++)
+            {
+                var kv = queuedPrerequisiteFlags[i];
+                if (fnConfigureSecretPrerequisites != null)
+                    SafeCall(() => fnConfigureSecretPrerequisites(kv.Key, (int)kv.Value), false);
+                else
+                    WarnUnsupportedV12Secret(kv.Key, "PrerequisiteFlags");
+            }
+            queuedPrerequisiteFlags.Clear();
+
             for (int i = 0; i < queuedOptions.Count; i++)
                 InvokeRegisterOption(queuedOptions[i]);
             queuedOptions.Clear();
@@ -578,6 +640,15 @@ namespace SpoilCheck.Bridge
                     SafeCall(() => fnRegisterPhotoVisualDrawer(kv.Key, kv.Value));
             }
             queuedVisualDrawers.Clear();
+
+            // Notify ready listeners AFTER all queued registrations have been flushed
+            if (queuedReadyListeners.Count > 0)
+            {
+                var snapshot = new List<Action>(queuedReadyListeners);
+                queuedReadyListeners.Clear();
+                for (int i = 0; i < snapshot.Count; i++)
+                    SafeCall(snapshot[i]);
+            }
         }
 
         public static bool RegisterSecret(BridgeSecretRegistration reg)
@@ -596,6 +667,46 @@ namespace SpoilCheck.Bridge
 
         private static bool InvokeRegisterSecret(BridgeSecretRegistration r)
         {
+            bool hasAnyReq = r.AnyRequiredModPackageIds != null && r.AnyRequiredModPackageIds.Length > 0;
+            bool hasPrereqs = r.PrerequisiteFlags != BridgeObservationFlags.None;
+
+            // Safe degradation on older v1.0 / v1.1 hosts:
+            // NEVER silently register a secret whose AnyRequiredMods or PrerequisiteFlags cannot be enforced!
+            if (hasAnyReq || hasPrereqs)
+            {
+                if (fnRegisterSecretV12 != null)
+                {
+                    return SafeCall(() => fnRegisterSecretV12(
+                        r.Id,
+                        (int)r.Category,
+                        r.OwnerModPackageId,
+                        r.OwnerModName,
+                        r.RelatedModPackageIds,
+                        r.RequiredModPackageIds,
+                        r.AnyRequiredModPackageIds,
+                        r.TitleKey,
+                        r.HintKey,
+                        r.RevealKey,
+                        r.FallbackTitle,
+                        r.FallbackHint,
+                        r.FallbackReveal,
+                        (int)r.PrerequisiteFlags,
+                        (int)r.ObservationFlags,
+                        (int)r.CombineMode,
+                        (int)r.ObservationLevel,
+                        r.AttentiveDurationSeconds,
+                        r.AttentiveCumulative,
+                        r.ObservableAfterAction,
+                        r.AllowMissedOpportunityLetter,
+                        r.LinkedOptionIds), false);
+                }
+
+                string feature = hasAnyReq && hasPrereqs ? "AnyRequiredMods + PrerequisiteFlags"
+                    : hasAnyReq ? "AnyRequiredMods" : "PrerequisiteFlags";
+                WarnUnsupportedV12Secret(r.Id, feature);
+                return false;
+            }
+
             bool ok = SafeCall(() => fnRegisterSecret(
                 r.Id,
                 (int)r.Category,
@@ -622,6 +733,102 @@ namespace SpoilCheck.Bridge
                 SafeCall(() => fnConfigureSecretAttentiveMode(r.Id, true), false);
             }
             return ok;
+        }
+
+        private static void WarnUnsupportedV12Secret(string secretId, string feature)
+        {
+            string key = $"{secretId}::{feature}";
+            if (warnedUnsupportedV12Secrets.Add(key))
+            {
+                Log.Warning($"[SpoilCheckBridge] Skipped secret '{secretId}': requires Spoil Check API v1.2+ ({feature}), which is not supported by the loaded Spoil Check host. Other compatible secrets remain active.");
+            }
+        }
+
+        /// <summary>
+        /// Additive v1.2: configures OR-required mod dependencies (AnyRequiredMods) for an already-registered secret.
+        /// Returns false with a warning on older v1.0 / v1.1 hosts that do not enforce AnyRequiredMods.
+        /// </summary>
+        public static bool ConfigureSecretAnyRequiredMods(string secretId, string[] anyRequiredModPackageIds)
+        {
+            if (string.IsNullOrEmpty(secretId)) return false;
+            EnsureBound();
+            if (status == BridgeStatus.NotYetInitialized)
+            {
+                queuedAnyRequiredMods.Add(new KeyValuePair<string, string[]>(secretId, anyRequiredModPackageIds));
+                return true;
+            }
+            if (status != BridgeStatus.Active)
+                return false;
+            if (fnConfigureSecretAnyRequiredMods == null)
+            {
+                WarnUnsupportedV12Secret(secretId, "AnyRequiredMods");
+                return false;
+            }
+            return SafeCall(() => fnConfigureSecretAnyRequiredMods(secretId, anyRequiredModPackageIds), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: configures explicit mandatory AND PrerequisiteFlags evaluated before ObservationFlags.
+        /// Returns false with a warning on older v1.0 / v1.1 hosts that do not enforce PrerequisiteFlags.
+        /// </summary>
+        public static bool ConfigureSecretPrerequisites(string secretId, BridgeObservationFlags prerequisiteFlags)
+        {
+            if (string.IsNullOrEmpty(secretId)) return false;
+            EnsureBound();
+            if (status == BridgeStatus.NotYetInitialized)
+            {
+                queuedPrerequisiteFlags.Add(new KeyValuePair<string, BridgeObservationFlags>(secretId, prerequisiteFlags));
+                return true;
+            }
+            if (status != BridgeStatus.Active)
+                return false;
+            if (fnConfigureSecretPrerequisites == null)
+            {
+                WarnUnsupportedV12Secret(secretId, "PrerequisiteFlags");
+                return false;
+            }
+            return SafeCall(() => fnConfigureSecretPrerequisites(secretId, (int)prerequisiteFlags), false);
+        }
+
+        /// <summary>
+        /// Additive v1.2: registers a callback invoked once when the bridge is Active (immediately if already Active,
+        /// or right after deferred startup binding finishes). Never fires when Spoil Check is absent or incompatible.
+        /// </summary>
+        public static void SubscribeBridgeReady(Action callback)
+        {
+            if (callback == null) return;
+            EnsureBound();
+            if (status == BridgeStatus.Active)
+            {
+                SafeCall(callback);
+                return;
+            }
+            if (status == BridgeStatus.NotYetInitialized || status == BridgeStatus.NotYetBound ||
+                (status == BridgeStatus.NotInstalled && !notInstalledRecheckDone))
+            {
+                queuedReadyListeners.Add(callback);
+            }
+        }
+
+        /// <summary>
+        /// Additive v1.2 diagnostic: returns the number of currently open observation opportunities
+        /// (all mods when modPackageId is null/empty, or filtered by owner mod packageId).
+        /// Returns 0 when Spoil Check is absent or running an older v1.0/v1.1 host.
+        /// </summary>
+        public static int GetActiveOpportunityCount(string modPackageId = null)
+        {
+            if (!IsActive || fnGetActiveOpportunityCount == null) return 0;
+            return SafeCall(() => fnGetActiveOpportunityCount(modPackageId), 0);
+        }
+
+        /// <summary>
+        /// Additive v1.2 diagnostic: returns distinct secret IDs currently having open observation opportunities.
+        /// Returns an empty array when Spoil Check is absent or running an older v1.0/v1.1 host.
+        /// </summary>
+        public static string[] GetActiveOpportunitySecretIds(string modPackageId = null)
+        {
+            if (!IsActive || fnGetActiveOpportunitySecretIds == null) return Array.Empty<string>();
+            return SafeCall(() => fnGetActiveOpportunitySecretIds(modPackageId) ?? Array.Empty<string>(), Array.Empty<string>());
         }
 
         /// <summary>

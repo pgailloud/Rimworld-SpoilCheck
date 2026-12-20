@@ -40,6 +40,31 @@ namespace SpoilCheck.Api
         public static void RegisterPhotoVisualDrawer(string modPackageId, Action<Map, CellRect> drawer) =>
             Photo.WaylithPhotoCapture.RegisterPhotoVisualDrawer(modPackageId, drawer);
 
+        /// <summary>
+        /// Additive API v1.2: configures optional OR-required mod dependencies (AnyRequiredMods) for a secret.
+        /// </summary>
+        public static bool ConfigureSecretAnyRequiredMods(string secretId, IEnumerable<string> anyRequiredModPackageIds) =>
+            SecretRegistry.ConfigureSecretAnyRequiredMods(secretId, anyRequiredModPackageIds);
+
+        /// <summary>
+        /// Additive API v1.2: configures explicit mandatory AND prerequisite flags evaluated prior to ObservationFlags.
+        /// </summary>
+        public static bool ConfigureSecretPrerequisites(string secretId, ObservationFlags prerequisiteFlags) =>
+            SecretRegistry.ConfigureSecretPrerequisites(secretId, prerequisiteFlags);
+
+        /// <summary>
+        /// Additive API v1.2 diagnostic: returns the count of currently open observation opportunities
+        /// (all mods when modPackageId is null/empty, or filtered by owner mod packageId).
+        /// </summary>
+        public static int GetActiveOpportunityCount(string modPackageId = null) =>
+            ObservationManager.GetActiveOpportunityCount(modPackageId);
+
+        /// <summary>
+        /// Additive API v1.2 diagnostic: returns distinct secret IDs currently having open observation opportunities.
+        /// </summary>
+        public static string[] GetActiveOpportunitySecretIds(string modPackageId = null) =>
+            ObservationManager.GetActiveOpportunitySecretIds(modPackageId);
+
         public static bool RegisterOption(SecretOptionDefinition option) => SecretRegistry.RegisterOption(option);
 
         /// <summary>

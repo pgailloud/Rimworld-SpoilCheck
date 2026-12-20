@@ -40,6 +40,58 @@ namespace SpoilCheck.Observation
             return handle > 0 && activeByHandle.TryGetValue(handle, out var opp) && !opp.IsClosed && !opp.IsCancelled;
         }
 
+        /// <summary>
+        /// V1.1 / API v1.2 diagnostic: returns the number of currently open observation opportunities
+        /// (optionally filtered by owner mod packageId). Useful for detecting forgotten open windows.
+        /// </summary>
+        public static int GetActiveOpportunityCount(string modPackageId = null)
+        {
+            string norm = SecretRegistry.NormalizePackageId(modPackageId);
+            bool filterByMod = !string.IsNullOrEmpty(norm);
+            int count = 0;
+            for (int i = 0; i < activeList.Count; i++)
+            {
+                var o = activeList[i];
+                if (o == null || o.IsClosed || o.IsCancelled)
+                    continue;
+                if (filterByMod)
+                {
+                    var def = SecretRegistry.TryGetSecret(o.SecretId);
+                    if (def == null || !string.Equals(def.OwnerModPackageId, norm, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                }
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// V1.1 / API v1.2 diagnostic: returns distinct secret IDs that currently have at least one open opportunity
+        /// (optionally filtered by owner mod packageId).
+        /// </summary>
+        public static string[] GetActiveOpportunitySecretIds(string modPackageId = null)
+        {
+            string norm = SecretRegistry.NormalizePackageId(modPackageId);
+            bool filterByMod = !string.IsNullOrEmpty(norm);
+            var ids = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < activeList.Count; i++)
+            {
+                var o = activeList[i];
+                if (o == null || o.IsClosed || o.IsCancelled || string.IsNullOrEmpty(o.SecretId))
+                    continue;
+                if (filterByMod)
+                {
+                    var def = SecretRegistry.TryGetSecret(o.SecretId);
+                    if (def == null || !string.Equals(def.OwnerModPackageId, norm, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                }
+                if (seen.Add(o.SecretId))
+                    ids.Add(o.SecretId);
+            }
+            return ids.ToArray();
+        }
+
         public static Map GetOpportunityMap(long handle)
         {
             if (handle > 0 && activeByHandle.TryGetValue(handle, out var opp) && !opp.IsClosed && !opp.IsCancelled)
@@ -300,8 +352,11 @@ namespace SpoilCheck.Observation
 
         private static bool EvaluateOpportunityNow(SecretDefinition def, ActiveOpportunity opp, float deltaRealtimeSeconds, bool isInstant)
         {
+            var prereqs = def.PrerequisiteFlags;
             var flags = def.ObservationFlags;
-            if (flags == ObservationFlags.None || (flags & ObservationFlags.Systematic) != 0)
+
+            // Legacy fast-path when no explicit PrerequisiteFlags are set and flags are Systematic/None
+            if (prereqs == ObservationFlags.None && (flags == ObservationFlags.None || (flags & ObservationFlags.Systematic) != 0))
             {
                 if (def.CombineMode == ConditionCombineMode.AnyOf || flags == ObservationFlags.Systematic || flags == ObservationFlags.None)
                     return true;
@@ -311,6 +366,54 @@ namespace SpoilCheck.Observation
             Map map = ctx?.ResolveMap();
             IntVec3 focusCell = ctx?.ResolveFocusCell() ?? IntVec3.Invalid;
 
+            bool cellValidAndUnfogged = map != null && focusCell.IsValid && focusCell.InBounds(map) &&
+                                        (map.fogGrid == null || !map.fogGrid.IsFogged(focusCell));
+
+            // Evaluate shared non-visual predicates AT MOST ONCE per frame even if present in both PrerequisiteFlags & ObservationFlags
+            bool needColonist = ((prereqs | flags) & ObservationFlags.ColonistInvolved) != 0;
+            bool needWitness = ((prereqs | flags) & ObservationFlags.ColonyWitness) != 0;
+            bool needCustom = ((prereqs | flags) & ObservationFlags.CustomPredicate) != 0;
+
+            bool colonistOk = needColonist && CheckColonistInvolved(ctx);
+            bool witnessOk = needWitness && CheckColonyWitness(map, focusCell);
+            bool customOk = needCustom && EvaluateCustomPredicateIsolated(def, opp);
+
+            // V1.1: Explicit mandatory PrerequisiteFlags (ALL must pass before ObservationFlags are evaluated)
+            if (prereqs != ObservationFlags.None)
+            {
+                bool prereqsMet = true;
+                if ((prereqs & ObservationFlags.UnfoggedZone) != 0 && !cellValidAndUnfogged)
+                    prereqsMet = false;
+                if (prereqsMet && (prereqs & ObservationFlags.ColonistInvolved) != 0 && !colonistOk)
+                    prereqsMet = false;
+                if (prereqsMet && (prereqs & ObservationFlags.ColonyWitness) != 0 && !witnessOk)
+                    prereqsMet = false;
+                if (prereqsMet && (prereqs & ObservationFlags.CustomPredicate) != 0 && !customOk)
+                    prereqsMet = false;
+                if (prereqsMet && (prereqs & ObservationFlags.Inspection) != 0 && !CheckInspection(map, ctx))
+                    prereqsMet = false;
+                if (prereqsMet && (prereqs & ObservationFlags.DirectObservation) != 0 &&
+                    !CheckDirectObservation(def, opp, map, focusCell, deltaRealtimeSeconds, isInstant))
+                    prereqsMet = false;
+
+                if (!prereqsMet)
+                {
+                    if (def.ObservationLevel == ObservationLevel.Attentive && !def.AttentiveCumulative)
+                    {
+                        opp.AttentiveAccumulatedSeconds = 0f;
+                        opp.EligibleObservableSeconds = 0f;
+                    }
+                    return false;
+                }
+
+                // All mandatory prerequisites passed! If ObservationFlags is Systematic or None, discovery succeeds immediately.
+                if (flags == ObservationFlags.None || (flags & ObservationFlags.Systematic) != 0)
+                {
+                    if (def.CombineMode == ConditionCombineMode.AnyOf || flags == ObservationFlags.Systematic || flags == ObservationFlags.None)
+                        return true;
+                }
+            }
+
             bool hasUnfoggedReq = (flags & ObservationFlags.UnfoggedZone) != 0;
             bool hasColonistReq = (flags & ObservationFlags.ColonistInvolved) != 0;
             bool hasWitnessReq = (flags & ObservationFlags.ColonyWitness) != 0;
@@ -319,13 +422,7 @@ namespace SpoilCheck.Observation
             bool hasCustomReq = (flags & ObservationFlags.CustomPredicate) != 0;
             bool hasVisualReq = hasDirectReq || hasInspectReq;
 
-            bool cellValidAndUnfogged = map != null && focusCell.IsValid && focusCell.InBounds(map) &&
-                                        (map.fogGrid == null || !map.fogGrid.IsFogged(focusCell));
             bool unfogged = !hasUnfoggedReq || cellValidAndUnfogged;
-
-            bool colonistOk = hasColonistReq && CheckColonistInvolved(ctx);
-            bool witnessOk = hasWitnessReq && CheckColonyWitness(map, focusCell);
-            bool customOk = hasCustomReq && EvaluateCustomPredicateIsolated(def, opp);
 
             // SC-03: Determine whether ALL non-visual prerequisites are satisfied right now,
             // meaning the secret is genuinely discoverable if the player observes it.
@@ -341,7 +438,7 @@ namespace SpoilCheck.Observation
             else
             {
                 // In AnyOf mode, the secret is observable-discoverable as long as it has a visual path
-                // and the target cell is unfogged (not hidden by fog of war).
+                // and the target cell is unfogged (not hidden by fog of war) — and any explicit PrerequisiteFlags already passed above.
                 nonVisualPrerequisitesMet = hasVisualReq && cellValidAndUnfogged;
             }
 
