@@ -103,11 +103,14 @@ namespace SpoilCheck
                 lastPhotoStatsRefreshTime = Time.realtimeSinceStartup;
             }
 
+            float viewWidth = inRect.width - 18f;
             float contentHeight = Mathf.Max(inRect.height, lastSettingsViewHeight);
-            Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, contentHeight);
+            Rect viewRect = new Rect(0f, 0f, viewWidth, contentHeight);
             Widgets.BeginScrollView(inRect, ref settingsScroll, viewRect);
             var listing = new Listing_Standard();
-            listing.Begin(viewRect);
+            // Use an unconstrained vertical rect so Listing_Standard never wraps into a second off-screen column
+            // before we measure its true total CurHeight for the ScrollView!
+            listing.Begin(new Rect(0f, 0f, viewWidth, 100000f));
 
             // Section 1: Photography & Polaroid Animation
             listing.Label("SpoilCheck_Settings_SectionPhoto".Translate().Resolve());

@@ -780,19 +780,29 @@ namespace SpoilCheck.QA
 
                     int[] hits = new int[tiers.Length];
                     ThingSetMakerParams parms = def.debugParams;
+                    // For Reward_ItemsStandard, capture vanilla ThingSetMaker_MarketValue children so we can advance
+                    // their internal nextSeed each roll and avoid vanilla RimWorld's known nextSeed deadlock when
+                    // ThingSetMaker_Sum passes min=0 into a 10,000-roll synthetic loop.
+                    List<ThingSetMaker_MarketValue> rewardMvChildren = null;
+                    FieldInfo nextSeedField = null;
                     if (tableName == "Reward_ItemsStandard")
                     {
-                        // Inspect Reward_ItemsStandard nested RandomOption weights/CanGenerate for diagnostic clarity
                         parms.totalMarketValueRange = new FloatRange(1200f, 2500f);
-                        if (def.root is ThingSetMaker_Sum rSum && rSum.options.Count > 0 && rSum.options[0].thingSetMaker is ThingSetMaker_RandomOption rRand)
+                        nextSeedField = typeof(ThingSetMaker_MarketValue).GetField("nextSeed", BindingFlags.Instance | BindingFlags.NonPublic);
+                        if (nextSeedField != null && def.root is ThingSetMaker_Sum rSum && rSum.options != null)
                         {
-                            var diag = new List<string>();
-                            for (int oi = 0; oi < rRand.options.Count; oi++)
+                            rewardMvChildren = new List<ThingSetMaker_MarketValue>();
+                            for (int oi = 0; oi < rSum.options.Count; oi++)
                             {
-                                var ro = rRand.options[oi];
-                                diag.Add($"#{oi}:{ro.thingSetMaker?.GetType().Name}(w={ro.weight:0.##},can={ro.thingSetMaker?.CanGenerate(parms)})");
+                                if (rSum.options[oi]?.thingSetMaker is ThingSetMaker_RandomOption rRand && rRand.options != null)
+                                {
+                                    for (int ri = 0; ri < rRand.options.Count; ri++)
+                                    {
+                                        if (rRand.options[ri]?.thingSetMaker is ThingSetMaker_MarketValue mv)
+                                            rewardMvChildren.Add(mv);
+                                    }
+                                }
                             }
-                            Log.Message("[SpoilCheck.QA] Reward_ItemsStandard options diag: " + string.Join(", ", diag));
                         }
                     }
 
@@ -802,12 +812,16 @@ namespace SpoilCheck.QA
                         int found = 0;
                         for (int r = 0; r < rollsPerTier; r++)
                         {
-                            var generated = def.root.Generate(parms);
-                            if (tableName == "Reward_ItemsStandard" && ti == 1 && r == 0)
+                            if (rewardMvChildren != null && nextSeedField != null)
                             {
-                                Log.Message("[SpoilCheck.QA] Reward_ItemsStandard sample at 25%: " +
-                                    string.Join(", ", generated.Select(t => $"{t?.def?.defName}x{t?.stackCount}")));
+                                for (int mi = 0; mi < rewardMvChildren.Count; mi++)
+                                {
+                                    int curSeed = (int)nextSeedField.GetValue(rewardMvChildren[mi]);
+                                    nextSeedField.SetValue(rewardMvChildren[mi], curSeed + 1);
+                                }
                             }
+
+                            var generated = def.root.Generate(parms);
                             bool hasGuide = false;
                             for (int g = 0; g < generated.Count; g++)
                             {

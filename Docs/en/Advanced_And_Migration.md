@@ -102,10 +102,13 @@ private float lastViewHeight = 500f;
 
 public override void DoSettingsWindowContents(Rect inRect)
 {
-    Rect viewRect = new Rect(0f, 0f, inRect.width - 18f, Mathf.Max(inRect.height, lastViewHeight));
+    float viewWidth = inRect.width - 18f;
+    Rect viewRect = new Rect(0f, 0f, viewWidth, Mathf.Max(inRect.height, lastViewHeight));
     Widgets.BeginScrollView(inRect, ref scrollPos, viewRect);
     var listing = new Listing_Standard();
-    listing.Begin(viewRect);
+    // Important: pass an unconstrained height to Listing_Standard so it never wraps into a second off-screen
+    // column before you measure listing.CurHeight!
+    listing.Begin(new Rect(0f, 0f, viewWidth, 100000f));
     // ... your controls + DrawModSecretOptionsHeader + Draw*SecretOption ...
     lastViewHeight = listing.CurHeight + 24f;
     listing.End();
