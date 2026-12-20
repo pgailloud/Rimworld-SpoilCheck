@@ -7,6 +7,7 @@ using LudeonTK;
 using RimWorld;
 using RimWorld.Planet;
 using SpoilCheck.Api;
+using SpoilCheck.Compat;
 using SpoilCheck.Core;
 using SpoilCheck.Guides;
 using SpoilCheck.Missed;
@@ -707,6 +708,544 @@ namespace SpoilCheck.QA
             }
 
             LogSummary("V1.0.1-CONSOLIDATION", results);
+        }
+
+        [DebugAction("SpoilCheck QA", "V1.1-A: Verify Guide Loot Stats (0/25/100/200/500% x 5 Core Tables)", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void RunV11_GuideLootStatistics()
+        {
+            var results = new List<string>();
+            var map = Find.CurrentMap;
+            var settings = SpoilCheckMod.Settings;
+            var guideDef = UniversalGuideService.GuideDef;
+
+            UniversalGuideLootController.EnsureBaselinesCaptured();
+            Assert(results, UniversalGuideLootController.TrackedProbabilityEntryCount == 3,
+                $"V1.1-A: Exclusivity & deduplication captured exactly 3 probability entries (got {UniversalGuideLootController.TrackedProbabilityEntryCount})");
+            Assert(results, UniversalGuideLootController.TrackedWeightEntryCount == 2,
+                $"V1.1-A: Exclusivity & deduplication captured exactly 2 weight entries (got {UniversalGuideLootController.TrackedWeightEntryCount})");
+
+            // Verify outer multi-item reward container in Reward_ItemsStandard is NOT mutated at 0%
+            var rewardDef = DefDatabase<ThingSetMakerDef>.GetNamedSilentFail("Reward_ItemsStandard");
+            var rewardSum = rewardDef?.root as ThingSetMaker_Sum;
+            float outerBaseChance = rewardSum != null && rewardSum.options.Count > 0 ? rewardSum.options[0].chance : -1f;
+
+            // Verify existing spawned guide is NEVER modified or removed when setting 0%
+            Thing existingGuide = null;
+            if (map != null && guideDef != null)
+            {
+                existingGuide = ThingMaker.MakeThing(guideDef);
+                GenSpawn.Spawn(existingGuide, map.Center, map);
+            }
+
+            float origFreq = settings.UniversalGuideLootFrequencyPercent;
+            try
+            {
+                // 1. Non-cumulativeness check across repeated cycles: 100 -> 500 -> 25 -> 0 -> 100
+                UniversalGuideLootController.ApplyFrequencyPercent(500f);
+                UniversalGuideLootController.ApplyFrequencyPercent(25f);
+                UniversalGuideLootController.ApplyFrequencyPercent(0f);
+
+                float outerAtZero = rewardSum != null && rewardSum.options.Count > 0 ? rewardSum.options[0].chance : -1f;
+                Assert(results, Mathf.Abs(outerAtZero - outerBaseChance) < 0.0001f,
+                    $"V1.1-A: Multi-item container Reward_ItemsStandard outer chance untouched at 0% ({outerAtZero:0.###} == {outerBaseChance:0.###})");
+                Assert(results, existingGuide != null && existingGuide.Spawned && !existingGuide.Destroyed && existingGuide.stackCount == 1,
+                    "V1.1-A: Existing spawned Universal Guide untouched when frequency set to 0%");
+
+                UniversalGuideLootController.ApplyFrequencyPercent(100f);
+                bool templeOk = UniversalGuideLootController.TryGetBaselineInfo("MapGen_AncientTempleContents", out float tBase, out float tCur, out _);
+                bool rewardOk = UniversalGuideLootController.TryGetBaselineInfo("Reward_ItemsStandard", out float rBase, out float rCur, out _);
+                Assert(results, templeOk && Mathf.Abs(tBase - tCur) < 0.00001f && rewardOk && Mathf.Abs(rBase - rCur) < 0.00001f,
+                    $"V1.1-A: Zero cumulative drift after 100->500->25->0->100 cycles (temple={tCur:0.###}/{tBase:0.###}, reward={rCur:0.###}/{rBase:0.###})");
+
+                // 2. Statistical roll validation across ALL 5 Core loot tables at 0%, 25%, 100%, 200%, 500%
+                const int rollsPerTier = 2000;
+                float[] tiers = { 0f, 25f, 100f, 200f, 500f };
+                string[] tableNames =
+                {
+                    "MapGen_AncientTempleContents",
+                    "MapGen_DefaultStockpile",
+                    "MapGen_PrisonCellStockpile",
+                    "MapGen_AncientComplexRoomLoot_Default",
+                    "Reward_ItemsStandard"
+                };
+
+                foreach (string tableName in tableNames)
+                {
+                    var def = DefDatabase<ThingSetMakerDef>.GetNamedSilentFail(tableName);
+                    if (def == null)
+                    {
+                        Assert(results, false, $"V1.1-A: Core loot table '{tableName}' missing");
+                        continue;
+                    }
+
+                    int[] hits = new int[tiers.Length];
+                    ThingSetMakerParams parms = def.debugParams;
+                    if (tableName == "Reward_ItemsStandard")
+                    {
+                        // Inspect Reward_ItemsStandard nested RandomOption weights/CanGenerate for diagnostic clarity
+                        parms.totalMarketValueRange = new FloatRange(1200f, 2500f);
+                        if (def.root is ThingSetMaker_Sum rSum && rSum.options.Count > 0 && rSum.options[0].thingSetMaker is ThingSetMaker_RandomOption rRand)
+                        {
+                            var diag = new List<string>();
+                            for (int oi = 0; oi < rRand.options.Count; oi++)
+                            {
+                                var ro = rRand.options[oi];
+                                diag.Add($"#{oi}:{ro.thingSetMaker?.GetType().Name}(w={ro.weight:0.##},can={ro.thingSetMaker?.CanGenerate(parms)})");
+                            }
+                            Log.Message("[SpoilCheck.QA] Reward_ItemsStandard options diag: " + string.Join(", ", diag));
+                        }
+                    }
+
+                    for (int ti = 0; ti < tiers.Length; ti++)
+                    {
+                        UniversalGuideLootController.ApplyFrequencyPercent(tiers[ti]);
+                        int found = 0;
+                        for (int r = 0; r < rollsPerTier; r++)
+                        {
+                            var generated = def.root.Generate(parms);
+                            if (tableName == "Reward_ItemsStandard" && ti == 1 && r == 0)
+                            {
+                                Log.Message("[SpoilCheck.QA] Reward_ItemsStandard sample at 25%: " +
+                                    string.Join(", ", generated.Select(t => $"{t?.def?.defName}x{t?.stackCount}")));
+                            }
+                            bool hasGuide = false;
+                            for (int g = 0; g < generated.Count; g++)
+                            {
+                                var thing = generated[g];
+                                if (thing != null && thing.def == guideDef)
+                                    hasGuide = true;
+                                if (thing != null && !thing.Destroyed)
+                                    thing.Destroy(DestroyMode.Vanish);
+                            }
+                            if (hasGuide) found++;
+                        }
+                        hits[ti] = found;
+                    }
+
+                    bool zeroClean = hits[0] == 0;
+                    bool monotonic = hits[0] < hits[1] && hits[1] < hits[2] && hits[2] < hits[3] && hits[3] < hits[4];
+                    // Note: Reward_ItemsStandard has large total weight; allow strict 0 < 25% < 100% < 200% < 500% across N=2000
+                    Assert(results, zeroClean,
+                        $"V1.1-A [{tableName}] 0% generated strictly 0 guides ({hits[0]}/{rollsPerTier})");
+                    Assert(results, monotonic,
+                        $"V1.1-A [{tableName}] monotonic across {rollsPerTier} rolls: 0%={hits[0]}, 25%={hits[1]} ({100f * hits[1] / rollsPerTier:0.0}%), 100%={hits[2]} ({100f * hits[2] / rollsPerTier:0.0}%), 200%={hits[3]} ({100f * hits[3] / rollsPerTier:0.0}%), 500%={hits[4]} ({100f * hits[4] / rollsPerTier:0.0}%)");
+                }
+            }
+            finally
+            {
+                if (existingGuide != null && !existingGuide.Destroyed)
+                    existingGuide.Destroy(DestroyMode.Vanish);
+                settings.UniversalGuideLootFrequencyPercent = origFreq;
+                UniversalGuideLootController.ApplyFrequencyPercent(origFreq);
+            }
+
+            LogSummary("V1.1-LOOT-STATS", results);
+        }
+
+        [DebugAction("SpoilCheck QA", "V1.1-BC: Verify Options v1.2, Migration, AnyRequiredMods, Prereqs & Diagnostics", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void RunV11_OptionsConditionsAndDiagnostics()
+        {
+            var results = new List<string>();
+            var map0 = Find.CurrentMap;
+            var profile = ProfileManager.LocalProfile;
+            var globalProfile = ProfileManager.GlobalProfile;
+            var settings = SpoilCheckMod.Settings;
+
+            // --- T11: Volet B — v1.2 Secret Options (bounds, types, presets, resets, formatting, voluntary migration) ---
+            string modId = "qa.v11.optmod";
+            string secUnlocked = "qa.v11.sec_unlocked";
+            string secLocked = "qa.v11.sec_locked";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = secUnlocked,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = modId,
+                FallbackTitle = "QA V11 Unlocked Secret",
+                FallbackHint = "H",
+                FallbackReveal = "R",
+                AllowMissedOpportunityLetter = false
+            });
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = secLocked,
+                Category = SecretCategory.Discovery,
+                OwnerModPackageId = modId,
+                FallbackTitle = "QA V11 Locked Secret",
+                FallbackHint = "H",
+                FallbackReveal = "R",
+                AllowMissedOpportunityLetter = false
+            });
+
+            string optFloat = "qa.v11.opt_float";
+            string optInt = "qa.v11.opt_int";
+            string optBool = "qa.v11.opt_bool";
+            string optStr = "qa.v11.opt_str";
+            string optLocked = "qa.v11.opt_locked";
+
+            SecretRegistry.RegisterOption(new SecretOptionDefinition
+            {
+                OptionId = optFloat, ModPackageId = modId, FallbackLabel = "Float Opt",
+                ValueType = typeof(float), DefaultValue = 0.15f, RequiredSecretIds = new List<string> { secUnlocked }
+            });
+            SecretOptionsEngine.ConfigureOptionMetadata(optFloat, hasRange: true, minValue: 0.05f, maxValue: 1.0f, step: 0.05f, displayMode: FloatDisplayMode.PercentRatio);
+
+            SecretRegistry.RegisterOption(new SecretOptionDefinition
+            {
+                OptionId = optInt, ModPackageId = modId, FallbackLabel = "Int Opt",
+                ValueType = typeof(int), DefaultValue = 4, RequiredSecretIds = new List<string> { secUnlocked }
+            });
+            SecretOptionsEngine.ConfigureOptionMetadata(optInt, hasRange: true, minValue: 2f, maxValue: 20f, step: 2f, displayMode: FloatDisplayMode.Raw);
+
+            SecretRegistry.RegisterOption(new SecretOptionDefinition
+            {
+                OptionId = optBool, ModPackageId = modId, FallbackLabel = "Bool Opt",
+                ValueType = typeof(bool), DefaultValue = false, RequiredSecretIds = new List<string> { secUnlocked }
+            });
+            SecretRegistry.RegisterOption(new SecretOptionDefinition
+            {
+                OptionId = optStr, ModPackageId = modId, FallbackLabel = "String Opt",
+                ValueType = typeof(string), DefaultValue = "base", RequiredSecretIds = new List<string> { secUnlocked }
+            });
+            SecretRegistry.RegisterOption(new SecretOptionDefinition
+            {
+                OptionId = optLocked, ModPackageId = modId, FallbackLabel = "Locked Opt",
+                ValueType = typeof(float), DefaultValue = 15f, RequiredSecretIds = new List<string> { secLocked }
+            });
+            SecretOptionsEngine.ConfigureOptionMetadata(optLocked, hasRange: true, minValue: 5f, maxValue: 100f, step: 5f, displayMode: FloatDisplayMode.PercentDirect);
+
+            // Reset states: secUnlocked = Discovered, secLocked = Hidden
+            var rU = profile.GetOrCreateRecord(secUnlocked);
+            rU.NaturallyDiscovered = true;
+            rU.VoluntarilySpoiled = false;
+            var rL = profile.GetOrCreateRecord(secLocked);
+            rL.NaturallyDiscovered = false;
+            rL.VoluntarilySpoiled = false;
+            rL.HintUnlocked = false;
+            profile.SetOptionRaw(optFloat, null);
+            profile.SetOptionRaw(optInt, null);
+            profile.SetOptionRaw(optBool, null);
+            profile.SetOptionRaw(optStr, null);
+            profile.SetOptionRaw(optLocked, null);
+            SecretOptionsEngine.ClearReportedStandaloneValuesForQA();
+
+            // 1. Locked option protection
+            Assert(results, !SpoilCheckAbiV1.SetUnlockedFloat(optLocked, 80f) && Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optLocked, 15f) - 15f) < 0.001f,
+                "T11: SetUnlockedFloat rejected on locked option; effective value stays modDefault (15)");
+            Assert(results, !SpoilCheckAbiV1.ResetUnlockedOption(optLocked),
+                "T11: ResetUnlockedOption returns false on locked option");
+
+            // 2. Type safety, NaN/Infinity rejection, bounds clamping & step snapping
+            Assert(results, !SpoilCheckAbiV1.SetUnlockedInt(optFloat, 5),
+                "T11: Wrong type (SetUnlockedInt on float option) rejected");
+            Assert(results, !SpoilCheckAbiV1.SetUnlockedFloat(optFloat, float.NaN) && !SpoilCheckAbiV1.SetUnlockedFloat(optFloat, float.PositiveInfinity),
+                "T11: NaN and Infinity rejected on SetUnlockedFloat");
+            Assert(results, SpoilCheckAbiV1.SetUnlockedFloat(optFloat, 2.5f) && Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optFloat, 0.15f) - 1.0f) < 0.001f,
+                "T11: Out-of-range float clamped to max (1.0)");
+            Assert(results, SpoilCheckAbiV1.SetUnlockedFloat(optFloat, 0.23f) && Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optFloat, 0.15f) - 0.25f) < 0.001f,
+                "T11: Float snapped to declared step 0.05 (0.23 -> 0.25)");
+            Assert(results, SpoilCheckAbiV1.SetUnlockedInt(optInt, 7) && SpoilCheckAbiV1.GetEffectiveInt(optInt, 4) == 8,
+                "T11: Int snapped to declared step 2 (7 -> 8)");
+            Assert(results, SpoilCheckAbiV1.SetUnlockedBool(optBool, true) && SpoilCheckAbiV1.GetEffectiveBool(optBool, false),
+                "T11: SetUnlockedBool updated unlocked option");
+            Assert(results, SpoilCheckAbiV1.SetUnlockedString(optStr, "preset_hard") && SpoilCheckAbiV1.GetEffectiveString(optStr, "base") == "preset_hard",
+                "T11: SetUnlockedString updated unlocked option");
+
+            // 3. ResetUnlockedOptionsForMod resets ONLY unlocked options (4 unlocked, 1 locked skipped)
+            int resetCount = SpoilCheckAbiV1.ResetUnlockedOptionsForMod(modId);
+            Assert(results, resetCount == 4 &&
+                            Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optFloat, 0.15f) - 0.15f) < 0.001f &&
+                            SpoilCheckAbiV1.GetEffectiveInt(optInt, 4) == 4 &&
+                            !SpoilCheckAbiV1.GetEffectiveBool(optBool, false) &&
+                            SpoilCheckAbiV1.GetEffectiveString(optStr, "base") == "base",
+                $"T11: ResetUnlockedOptionsForMod reset 4 unlocked options to mod defaults (got {resetCount})");
+
+            // 4. Voluntary standalone migration + sober locked notice + profile isolation
+            SpoilCheckAbiV1.ReportStandaloneOptionValue(optLocked, "75");
+            SpoilCheckAbiV1.ReportStandaloneOptionValue(optFloat, "0.62"); // snaps to 0.60 on import
+            SpoilCheckAbiV1.ReportStandaloneOptionValue(optInt, "15");     // snaps to 16 on import
+            Assert(results, SecretOptionsEngine.HasLockedStandaloneCustomizations(modId, profile),
+                "T11: Locked standalone customization triggers sober non-revealing notice");
+            Assert(results, !SpoilCheckAbiV1.TryImportStandaloneOption(optLocked, "75"),
+                "T11: Voluntary standalone import REFUSED on locked option");
+            Assert(results, SecretOptionsEngine.CountImportableUnlockedStandaloneOptions(modId, profile) == 2,
+                "T11: CountImportableUnlockedStandaloneOptions reports 2 unlocked importable options");
+
+            string globalBefore = globalProfile.TryGetOptionRaw(optFloat, out var gRaw) ? gRaw : null;
+            int imported = SpoilCheckAbiV1.ImportUnlockedStandaloneOptionsForMod(modId);
+            string globalAfter = globalProfile.TryGetOptionRaw(optFloat, out var gRaw2) ? gRaw2 : null;
+            Assert(results, imported == 2 &&
+                            Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optFloat, 0.15f) - 0.60f) < 0.001f &&
+                            SpoilCheckAbiV1.GetEffectiveInt(optInt, 4) == 16 &&
+                            Mathf.Abs(SpoilCheckAbiV1.GetEffectiveFloat(optLocked, 15f) - 15f) < 0.001f &&
+                            globalBefore == globalAfter,
+                $"T11: Grouped voluntary import imported {imported} unlocked options with bounds/step clamping, kept locked at default, and did not touch Global profile");
+
+            // 5. All 4 FloatDisplayModes formatting check
+            string fRaw = SecretOptionsEngine.FormatFloatLocalized(1.5f, FloatDisplayMode.Raw, "0.#", " u");
+            string fRatio = SecretOptionsEngine.FormatFloatLocalized(0.15f, FloatDisplayMode.PercentRatio, "0");
+            string fDirect = SecretOptionsEngine.FormatFloatLocalized(15f, FloatDisplayMode.PercentDirect, "0");
+            string fMult = SecretOptionsEngine.FormatFloatLocalized(1.5f, FloatDisplayMode.Multiplier, "0.#");
+            Assert(results, fRaw.Contains("1") && fRatio.Contains("15") && fRatio.Contains("%") &&
+                            fDirect.Contains("15") && fDirect.Contains("%") &&
+                            fMult.Contains("1") && (fMult.Contains("x") || fMult.Contains("×")),
+                $"T11: Localized 4-mode float formatting verified (Raw='{fRaw}', PercentRatio='{fRatio}', PercentDirect='{fDirect}', Multiplier='{fMult}')");
+
+            // --- T12: Volet C — AnyRequiredMods, PrerequisiteFlags, and Active Opportunity Diagnostics ---
+            string anyOkId = "qa.v11.anyreq_ok";
+            string anyMissId = "qa.v11.anyreq_missing";
+            string anyInterId = "qa.v11.anyreq_interaction";
+
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = anyOkId, Category = SecretCategory.Discovery, OwnerModPackageId = modId,
+                FallbackTitle = "AnyReq OK", FallbackHint = "H", FallbackReveal = "R",
+                RequiredModPackageIds = new List<string> { "ludeon.rimworld" },
+                AnyRequiredModPackageIds = new List<string> { "fake.missing.variant", "Laurient.SpoilCheck" }
+            });
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = anyMissId, Category = SecretCategory.Discovery, OwnerModPackageId = modId,
+                FallbackTitle = "AnyReq Missing", FallbackHint = "H", FallbackReveal = "R",
+                AnyRequiredModPackageIds = new List<string> { "fake.missing.a", "fake.missing.b" }
+            });
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = anyInterId, Category = SecretCategory.Interaction, OwnerModPackageId = modId,
+                FallbackTitle = "AnyReq Interaction", FallbackHint = "H", FallbackReveal = "R",
+                RelatedModPackageIds = new List<string> { "ludeon.rimworld", "fake.missing.variant", "Laurient.SpoilCheck" },
+                AnyRequiredModPackageIds = new List<string> { "fake.missing.variant", "Laurient.SpoilCheck" }
+            });
+
+            var missRec = profile.GetOrCreateRecord(anyMissId);
+            missRec.NaturallyDiscovered = true;
+
+            Assert(results, SecretRegistry.IsSecretAvailable(SecretRegistry.TryGetSecret(anyOkId)),
+                "T12: AnyRequiredMods available when 1 of 2 OR mods is active");
+            Assert(results, !SecretRegistry.IsSecretAvailable(SecretRegistry.TryGetSecret(anyMissId)) &&
+                            !SecretRegistry.GetAvailableSecrets().Any(s => s.Id == anyMissId),
+                "T12: AnyRequiredMods unavailable and excluded from progression when 0 of 2 OR mods active");
+            Assert(results, SecretRegistry.IsSecretAvailable(SecretRegistry.TryGetSecret(anyInterId)),
+                "T12: Interaction with RelatedMods inside AnyRequiredMods uses OR rule among those variants");
+
+            // History preservation when dependency returns
+            SecretRegistry.ConfigureSecretAnyRequiredMods(anyMissId, new[] { "fake.missing.a", "ludeon.rimworld" });
+            Assert(results, SecretRegistry.IsSecretAvailable(SecretRegistry.TryGetSecret(anyMissId)) &&
+                            profile.GetDisplayState(anyMissId) == SecretDisplayState.Discovered,
+                "T12: Re-enabling an AnyRequiredMod restores availability AND preserves saved Discovered history");
+
+            // Explicit PrerequisiteFlags (UnfoggedZone | CustomPredicate) + AnyOf (ColonistInvolved | DirectObservation)
+            string prereqId = "qa.v11.prereqs_anyof";
+            SecretRegistry.RegisterSecret(new SecretDefinition
+            {
+                Id = prereqId, Category = SecretCategory.Discovery, OwnerModPackageId = modId,
+                FallbackTitle = "Prereqs + AnyOf", FallbackHint = "H", FallbackReveal = "R",
+                PrerequisiteFlags = ObservationFlags.UnfoggedZone | ObservationFlags.CustomPredicate,
+                ObservationFlags = ObservationFlags.ColonistInvolved | ObservationFlags.DirectObservation,
+                CombineMode = ConditionCombineMode.AnyOf,
+                ObservationLevel = ObservationLevel.Normal,
+                AllowMissedOpportunityLetter = true
+            });
+
+            var prRec = profile.GetOrCreateRecord(prereqId);
+            prRec.NaturallyDiscovered = false;
+            prRec.VoluntarilySpoiled = false;
+            prRec.EncounteredInGame = false;
+
+            IntVec3 farCell = new IntVec3(map0.Size.x - 15, 0, map0.Size.z - 15);
+            if (map0.fogGrid != null && map0.fogGrid.IsFogged(farCell))
+                map0.fogGrid.Unfog(farCell);
+            MoveCameraImmediateForQA(new IntVec3(12, 0, 12), 38f);
+            Pawn colonist = map0.mapPawns.FreeColonistsSpawned.Count > 0 ? map0.mapPawns.FreeColonistsSpawned[0] : null;
+
+            float origGlobalCd = settings.MissedGlobalCooldownHours;
+            float origSecretCd = settings.MissedPerSecretCooldownDays;
+            settings.MissedGlobalCooldownHours = 0f;
+            settings.MissedPerSecretCooldownDays = 0f;
+            try
+            {
+                MissedOpportunityService.ResetRuntimeState();
+                int beforeLetters = Find.LetterStack.LettersListForReading.Count;
+
+                // A) CustomPredicate == false even with ColonistInvolved -> MUST NOT discover AND emit 0 missed letters!
+                long hp1 = ObservationManager.OpenOpportunity(prereqId, new OpportunityContext
+                {
+                    Map = map0, FocusCell = farCell,
+                    Subjects = colonist != null ? new List<Thing> { colonist } : new List<Thing>(),
+                    CustomPredicate = () => false
+                });
+                ObservationManager.CloseOpportunity(hp1);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, profile.GetDisplayState(prereqId) == SecretDisplayState.Hidden &&
+                                Find.LetterStack.LettersListForReading.Count == beforeLetters,
+                    "T12: PrerequisiteFlags(CustomPredicate=false) blocked AnyOf(ColonistInvolved) AND emitted 0 missed letters");
+
+                // B) CustomPredicate == true, no colonist, offscreen -> fails discovery & emits 1 missed letter
+                long hp2 = ObservationManager.OpenOpportunity(prereqId, new OpportunityContext
+                {
+                    Map = map0, FocusCell = farCell, Subjects = new List<Thing>(), CustomPredicate = () => true
+                });
+                ObservationManager.CloseOpportunity(hp2);
+                MissedOpportunityService.FlushNowForQA();
+                Assert(results, profile.GetDisplayState(prereqId) == SecretDisplayState.Hidden &&
+                                Find.LetterStack.LettersListForReading.Count == beforeLetters + 1,
+                    "T12: PrerequisiteFlags(CustomPredicate=true) with missed observation emitted 1 missed letter");
+
+                // C) Active opportunity diagnostics (GetActiveOpportunityCount & GetActiveOpportunitySecretIds)
+                int baseCount = SpoilCheckAbiV1.GetActiveOpportunityCount(modId);
+                long d1 = ObservationManager.OpenOpportunity(prereqId, new OpportunityContext { Map = map0, FocusCell = farCell, CustomPredicate = () => false });
+                long d2 = ObservationManager.OpenOpportunity(anyOkId, new OpportunityContext { Map = map0, FocusCell = farCell });
+                int openCount = SpoilCheckAbiV1.GetActiveOpportunityCount(modId);
+                string[] openIds = SpoilCheckAbiV1.GetActiveOpportunitySecretIds(modId);
+                ObservationManager.CancelOpportunity(d1);
+                ObservationManager.CancelOpportunity(d2);
+                int closedCount = SpoilCheckAbiV1.GetActiveOpportunityCount(modId);
+                Assert(results, baseCount == 0 && openCount == 2 && openIds.Contains(prereqId) && openIds.Contains(anyOkId) && closedCount == 0,
+                    $"T12: Active opportunity diagnostics accurate (before={baseCount}, open={openCount}, afterCancel={closedCount})");
+
+                // D) CustomPredicate == true + ColonistInvolved (even offscreen) -> discovers!
+                if (colonist != null)
+                {
+                    long hp3 = ObservationManager.OpenOpportunity(prereqId, new OpportunityContext
+                    {
+                        Map = map0, FocusCell = farCell,
+                        Subjects = new List<Thing> { colonist },
+                        CustomPredicate = () => true
+                    });
+                    ObservationManager.CancelOpportunity(hp3);
+                    Assert(results, profile.GetDisplayState(prereqId) == SecretDisplayState.Discovered,
+                        "T12: PrerequisiteFlags(UnfoggedZone|CustomPredicate=true) + AnyOf(ColonistInvolved) validated discovery offscreen");
+                }
+            }
+            finally
+            {
+                settings.MissedGlobalCooldownHours = origGlobalCd;
+                settings.MissedPerSecretCooldownDays = origSecretCd;
+            }
+
+            LogSummary("V1.1-OPTIONS-CONDITIONS-DIAG", results);
+        }
+
+        private sealed class FakeLegacyBridgeV10
+        {
+            public const int ExpectedAbiMajorVersion = 1;
+            public const int MinAbiMinorVersion = 0;
+            private static int status = 1; // Active
+            public static void Touch() { _ = status; }
+        }
+
+        private sealed class FakeLegacyBridgeV11
+        {
+            public const int ExpectedAbiMajorVersion = 1;
+            public const int MinAbiMinorVersion = 1;
+            private static int status = 1; // Active
+            public static void RegisterPhotoVisualDrawer(string p, Action<Map, CellRect> d) { _ = status; }
+        }
+
+        private sealed class FakeFutureBridgeV20
+        {
+            public const int ExpectedAbiMajorVersion = 2;
+            public const int MinAbiMinorVersion = 0;
+            private static int status = 4; // IncompatibleVersion
+            public static void Touch() { _ = status; }
+        }
+
+        private sealed class FakeObsoleteBridgeV0
+        {
+            public const int ExpectedAbiMajorVersion = 0;
+            public const int MinAbiMinorVersion = 0;
+            private static int status = 4; // IncompatibleVersion
+            public static void Touch() { _ = status; }
+        }
+
+        [DebugAction("SpoilCheck QA", "V1.1-G: Verify Mod Compatibility Manager, Persistence & Privacy", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        public static void RunV11_CompatibilityManagerQA()
+        {
+            var results = new List<string>();
+            var settings = SpoilCheckMod.Settings;
+            var savedDismissed = settings.DismissedCompatWarningKeys != null
+                ? new List<string>(settings.DismissedCompatWarningKeys)
+                : new List<string>();
+
+            try
+            {
+                ModCompatibilityManager.EnsureLegacyScanCompleted();
+                var initialEntries = ModCompatibilityManager.GetAllEntriesSorted();
+                bool alphaDetected = initialEntries.Any(e => e.ModPackageId == "spoilcheck.demo.alpha" && e.Status == ModCompatStatus.Compatible);
+                bool noInitialProblems = initialEntries.All(e => !e.IsProblematic);
+                Assert(results, alphaDetected && initialEntries.Count >= 4,
+                    $"T14: Active v1.2 demo/example integrations detected as Compatible (count={initialEntries.Count})");
+                Assert(results, noInitialProblems,
+                    "T14: Zero false incompatibility warnings among supported active integrations");
+
+                // 1. Legacy bridge detection: v1.0 & v1.1 MUST be classified Compatible (NEVER incompatible!)
+                var leg10 = ModCompatibilityManager.InspectLegacyBridgeTypeForQA("qa.legacy.v10", "Legacy V1.0 Mod", typeof(FakeLegacyBridgeV10));
+                var leg11 = ModCompatibilityManager.InspectLegacyBridgeTypeForQA("qa.legacy.v11", "Legacy V1.1 Mod", typeof(FakeLegacyBridgeV11));
+                var fut20 = ModCompatibilityManager.InspectLegacyBridgeTypeForQA("qa.future.v20", "Future V2.0 Mod", typeof(FakeFutureBridgeV20));
+                var obs0 = ModCompatibilityManager.InspectLegacyBridgeTypeForQA("qa.obsolete.v0", "Obsolete V0 Mod", typeof(FakeObsoleteBridgeV0));
+
+                Assert(results, leg10 != null && leg10.Status == ModCompatStatus.Compatible && leg10.BridgeVersion.StartsWith("1.0"),
+                    $"T14: Legacy v1.0 bridge detected and classified Compatible (ver={leg10?.BridgeVersion})");
+                Assert(results, leg11 != null && leg11.Status == ModCompatStatus.Compatible && leg11.BridgeVersion.StartsWith("1.1"),
+                    $"T14: Legacy v1.1 bridge detected and classified Compatible (ver={leg11?.BridgeVersion})");
+                Assert(results, fut20 != null && fut20.Status == ModCompatStatus.IncompatibleUpdateSpoilCheck && fut20.RecommendedAction == ModCompatAction.UpdateSpoilCheck,
+                    "T14: Future Major=2 bridge recommends UpdateSpoilCheck");
+                Assert(results, obs0 != null && obs0.Status == ModCompatStatus.IncompatibleContactModAuthor && obs0.RecommendedAction == ModCompatAction.ContactModAuthor,
+                    "T14: Obsolete Major=0 bridge recommends ContactModAuthor");
+
+                // 2. ABI-major-independent endpoint + grouped notification + cross-session dismissal persistence
+                ModCompatibilityManager.ResetDismissedWarnings(persistSettings: false);
+                ModCompatibilityManager.RegisterSyntheticEntryForQA(fut20);
+                ModCompatibilityManager.RegisterSyntheticEntryForQA(obs0);
+
+                var unseen1 = ModCompatibilityManager.GetUnseenProblematicEntries();
+                Assert(results, unseen1.Count == 2,
+                    $"T14: Grouped unseen notification collects both incompatible mods together (got {unseen1.Count})");
+
+                // Acknowledge -> same mod + version combination MUST be suppressed across sessions!
+                ModCompatibilityManager.AcknowledgeWarnings(unseen1, persistSettings: false);
+                var unseen2 = ModCompatibilityManager.GetUnseenProblematicEntries();
+                Assert(results, unseen2.Count == 0 && settings.DismissedCompatWarningKeys.Contains(fut20.WarningKey),
+                    "T14: Acknowledged warnings remembered by (mod + version pair) and suppressed");
+
+                // Version bump on mod bridge -> produces NEW WarningKey -> surfaces again!
+                var fut20Updated = new ModIntegrationCompatEntry
+                {
+                    ModPackageId = "qa.future.v20",
+                    ModName = "Future V2.0 Mod",
+                    BridgeVersion = "2.1.0",
+                    ExpectedApiMajor = 2,
+                    MinApiMinor = 1,
+                    DetectedHostMajor = 1,
+                    DetectedHostMinor = 2,
+                    Status = ModCompatStatus.IncompatibleUpdateSpoilCheck,
+                    ReasonCode = "HOST_TOO_OLD_MAJOR",
+                    DetailMessage = "Mod bridge expects Spoil Check API v2.1+.",
+                    DetectionSource = "handshake"
+                };
+                ModCompatibilityManager.RegisterSyntheticEntryForQA(fut20Updated);
+                var unseen3 = ModCompatibilityManager.GetUnseenProblematicEntries();
+                Assert(results, unseen3.Count == 1 && unseen3[0].ModPackageId == "qa.future.v20",
+                    "T14: Version change produces a new WarningKey and notifies once again");
+
+                // 3. Sanitized diagnostic report: contains all technical info & ZERO secret IDs or content!
+                string report = ModCompatibilityManager.BuildSanitizedDiagnosticReport();
+                bool hasTechInfo = report.Contains("Laurient.SpoilCheck") && report.Contains("qa.future.v20") && report.Contains("UpdateSpoilCheck") && report.Contains("ContactModAuthor");
+                bool leaksAnySecret =
+                    report.Contains("demo.alpha.glowing_cap") ||
+                    report.Contains("demo.alpha.spore_burst") ||
+                    report.Contains("demo.synergy.luminescent_rust") ||
+                    report.Contains("Whispering Cap Spore") ||
+                    report.Contains("bioluminescent");
+                Assert(results, hasTechInfo && !leaksAnySecret,
+                    "T14: Sanitized diagnostic report includes full technical info and ZERO secret IDs/content");
+            }
+            finally
+            {
+                ModCompatibilityManager.ClearSyntheticEntriesForQA();
+                settings.DismissedCompatWarningKeys = savedDismissed;
+            }
+
+            LogSummary("V1.1-COMPAT-MANAGER", results);
         }
 
         private static void MoveCameraImmediateForQA(IntVec3 cell, float rootSize)

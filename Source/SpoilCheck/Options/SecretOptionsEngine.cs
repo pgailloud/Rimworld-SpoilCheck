@@ -805,7 +805,7 @@ namespace SpoilCheck.Options
                 if (opt.Step > 0f)
                 {
                     float origin = opt.HasRange ? opt.MinValue : 0f;
-                    res = origin + Mathf.Round((res - origin) / opt.Step) * opt.Step;
+                    res = origin + (float)Math.Round((res - origin) / opt.Step, MidpointRounding.AwayFromZero) * opt.Step;
                     if (opt.HasRange)
                         res = Mathf.Clamp(res, opt.MinValue, opt.MaxValue);
                 }
@@ -823,7 +823,7 @@ namespace SpoilCheck.Options
                 if (stepI > 1)
                 {
                     int origin = opt.HasRange ? minI : 0;
-                    res = origin + Mathf.RoundToInt((float)(res - origin) / stepI) * stepI;
+                    res = origin + (int)Math.Round((double)(res - origin) / stepI, MidpointRounding.AwayFromZero) * stepI;
                     if (opt.HasRange)
                         res = Mathf.Clamp(res, minI, maxI);
                 }
@@ -843,7 +843,7 @@ namespace SpoilCheck.Options
             float res = Mathf.Clamp(val, min, max);
             if (step > 0f)
             {
-                res = min + Mathf.Round((res - min) / step) * step;
+                res = min + (float)Math.Round((res - min) / step, MidpointRounding.AwayFromZero) * step;
                 res = Mathf.Clamp(res, min, max);
             }
             return res;
@@ -854,7 +854,7 @@ namespace SpoilCheck.Options
             int res = Mathf.Clamp(val, min, max);
             if (step > 1)
             {
-                res = min + Mathf.RoundToInt((float)(res - min) / step) * step;
+                res = min + (int)Math.Round((double)(res - min) / step, MidpointRounding.AwayFromZero) * step;
                 res = Mathf.Clamp(res, min, max);
             }
             return res;
