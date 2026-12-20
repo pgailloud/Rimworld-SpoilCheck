@@ -1,6 +1,6 @@
 <Project>
   <!--
-    SpoilCheck.CodeGen.targets (v1.0.0)
+    SpoilCheck.CodeGen.targets (v1.1.0)
     Import this file in any compatible RimWorld 1.7 mod .csproj to automatically validate
     Spoilers/spoilcheck_secrets.xml and generate playable Keyed XMLs, personal 01/02/03 Markdowns,
     and optional C# registration code before compilation.
@@ -11,6 +11,7 @@
       SpoilCheckVersionDir       (default: 1.7)
       SpoilCheckGeneratedCsPath  (default: $(MSBuildProjectDirectory)\Generated\SpoilCheckManifest.g.cs)
       SpoilCheckGeneratedNs      (default: $(RootNamespace))
+      SpoilCheckSkipCodeGen      (default: false — set true to compile committed generated files without running the generator)
   -->
   <PropertyGroup>
     <SpoilCheckToolProject Condition="'$(SpoilCheckToolProject)' == ''">$(MSBuildThisFileDirectory)SpoilCheckTextGen.csproj</SpoilCheckToolProject>
@@ -22,7 +23,7 @@
     <SpoilCheckGeneratedNs Condition="'$(SpoilCheckGeneratedNs)' == ''">$(RootNamespace)</SpoilCheckGeneratedNs>
   </PropertyGroup>
 
-  <Target Name="SpoilCheckGenerateFromManifest" BeforeTargets="CoreCompile" Condition="Exists('$(SpoilCheckManifestPath)')">
+  <Target Name="SpoilCheckGenerateFromManifest" BeforeTargets="CoreCompile" Condition="'$(SpoilCheckSkipCodeGen)' != 'true' and Exists('$(SpoilCheckManifestPath)')">
     <MSBuild Projects="$(SpoilCheckToolProject)" Properties="Configuration=Release" Condition="!Exists('$(SpoilCheckToolDll)')" />
     <Exec Command="dotnet &quot;$(SpoilCheckToolDll)&quot; --manifest &quot;$(SpoilCheckManifestPath)&quot; --mod-root &quot;$(SpoilCheckModRoot)&quot; --version-dir &quot;$(SpoilCheckVersionDir)&quot; --csharp-out &quot;$(SpoilCheckGeneratedCsPath)&quot; --namespace &quot;$(SpoilCheckGeneratedNs)&quot;" />
     <ItemGroup>

@@ -7,23 +7,28 @@ using System.Xml.Linq;
 namespace SpoilCheckTextGen;
 
 /// <summary>
-/// Shared, reusable, versioned Spoil Check Manifest Validator & Generator (v1.0.0).
-/// Reads a single source-of-truth XML manifest (Spoilers/spoilcheck_secrets.xml) and generates:
+/// Shared, reusable, versioned Spoil Check Manifest Validator & Generator (v1.1.0).
+/// Reads a single source-of-truth XML manifest (Spoilers/spoilcheck_secrets.xml, schemaVersion="1") and generates:
 ///   1. Playable RimWorld Keyed XML files in 1.7/Languages/<Lang>/Keyed/<KeyPrefix>_SpoilCheck_Generated.xml
-///      (ONLY for languages explicitly declared in the manifest — never touches third-party language folders!)
-///   2. Personal human-readable Markdown files:
-///      Spoilers/01-DECOUVERTE.md, Spoilers/02-INDICES.md, Spoilers/03-REVELATIONS.md
+///      (ONLY for languages explicitly declared in the manifest — never touches third-party language folders,
+///       and strictly EXCLUDES documentary <Metadata> and technical <DevNotes>!)
+///   2. Personal human-readable Markdown files with strict 3-tier confidentiality:
+///      - Spoilers/01-DECOUVERTE.md  (non-revealing checkboxes preserving [x] state by stable ID + aggregated stats)
+///      - Spoilers/02-INDICES.md     (collapsible <details> search guides only)
+///      - Spoilers/03-REVELATIONS.md (collapsible <details> full reveals, full metadata, validation & developer notes)
 ///   3. Optional C# declarative registration class (SpoilCheckManifest.g.cs) so the distributed mod
 ///      functions completely without shipping the Spoilers/ folder or the source manifest.
 /// </summary>
 internal static class Program
 {
-    private const string GeneratorVersion = "1.0.0";
+    private const string GeneratorVersion = "1.1.0";
     private const int SupportedSchemaVersion = 1;
     private static readonly Regex ValidIdRegex = new(@"^[a-z0-9][a-z0-9._-]{1,127}$", RegexOptions.Compiled);
     private static readonly Regex ValidKeyPrefixRegex = new(@"^[A-Za-z][A-Za-z0-9_]{1,48}$", RegexOptions.Compiled);
+    private static readonly Regex CheckboxLineRegex = new(@"^\s*-\s*\[(?<state>[xX ])\].*?(?:<!--\s*sc-id:(?<cid>[a-z0-9][a-z0-9._-]{1,127})\s*-->|`(?<bid>[a-z0-9][a-z0-9._-]{1,127})`)", RegexOptions.Compiled);
     private static readonly HashSet<string> ValidCategories = new(StringComparer.Ordinal) { "Discovery", "Exploit", "Interaction" };
     private static readonly HashSet<string> ValidOptionTypes = new(StringComparer.OrdinalIgnoreCase) { "bool", "int", "float", "string" };
+    private static readonly HashSet<string> ValidFloatDisplayModes = new(StringComparer.OrdinalIgnoreCase) { "Raw", "PercentRatio", "PercentDirect", "Multiplier" };
 
     private static int Main(string[] args)
     {
@@ -101,7 +106,6 @@ internal static class Program
             return FlushErrors(errors);
         }
 
-        // Validate schemaVersion
         string schemaStr = (string)root.Attribute("schemaVersion");
         if (!int.TryParse(schemaStr, out int schemaVer) || schemaVer != SupportedSchemaVersion)
         {
@@ -162,7 +166,7 @@ internal static class Program
         if (errors.Count > 0)
             return FlushErrors(errors);
 
-        // 1. Generate Keyed XML strictly for declared languages in a dedicated *_SpoilCheck_Generated.xml file
+        // 1. Generate Keyed XML strictly for declared languages (NEVER includes <Metadata> or <DevNotes>)
         foreach (var lang in declaredLanguages)
         {
             string keyedDir = Path.Combine(modRoot, versionDir, "Languages", lang, "Keyed");
@@ -176,12 +180,12 @@ internal static class Program
         {
             string spoilersDir = Path.GetDirectoryName(manifestPath)!;
             Directory.CreateDirectory(spoilersDir);
-            WriteMarkdown01(Path.Combine(spoilersDir, "01-DECOUVERTE.md"), modName, markdownLang, secrets);
+            WriteMarkdown01(Path.Combine(spoilersDir, "01-DECOUVERTE.md"), modName, markdownLang, secrets, options);
             WriteMarkdown02(Path.Combine(spoilersDir, "02-INDICES.md"), modName, markdownLang, secrets);
             WriteMarkdown03(Path.Combine(spoilersDir, "03-REVELATIONS.md"), modName, markdownLang, secrets, options);
         }
 
-        // 3. Optional generated C# registration class
+        // 3. Optional generated C# registration class (NEVER includes <Metadata> or <DevNotes>)
         if (!string.IsNullOrWhiteSpace(csharpOut))
         {
             string csPath = Path.GetFullPath(csharpOut);
@@ -205,7 +209,7 @@ internal static class Program
     {
         string id = ((string)se.Attribute("id") ?? (string)se.Element("Id") ?? "").Trim();
         if (string.IsNullOrEmpty(id) || !ValidIdRegex.IsMatch(id))
-            ReportError(errors, file, se, "SCG003", $"Invalid secret id '{id}'. Must match ^[a-z0-9][a-z0-9._-]{{1,127}}$.");
+            ReportError(errors, file, se, "SCG003", $"Invalid secret id '{id}'. Must be strictly lowercase and match ^[a-z0-9][a-z0-9._-]{{1,127}}$ (use <Metadata><LegacyId> if migrating an older ID).");
         else if (!seenIds.Add(id))
             ReportError(errors, file, se, "SCG003", $"Duplicate secret id '{id}' in manifest.");
 
@@ -215,6 +219,7 @@ internal static class Program
 
         var relatedMods = ReadStringList(se.Element("RelatedMods"));
         var requiredMods = ReadStringList(se.Element("RequiredMods"));
+        var anyRequiredMods = ReadStringList(se.Element("AnyRequiredMods"));
         var linkedOptions = ReadStringList(se.Element("LinkedOptions"));
 
         if (category == "Interaction" && relatedMods.Count < 2)
@@ -244,6 +249,7 @@ internal static class Program
             textsByLang[lang] = (t, h, r);
         }
 
+        string prereqFlags = ((string)se.Element("PrerequisiteFlags") ?? "").Trim();
         string obsFlags = ((string)se.Element("ObservationFlags") ?? "UnfoggedZone,DirectObservation").Trim();
         string combineMode = ((string)se.Element("CombineMode") ?? "AllOf").Trim();
         string obsLevel = ((string)se.Element("ObservationLevel") ?? "Normal").Trim();
@@ -252,10 +258,21 @@ internal static class Program
         bool obsAfter = bool.TryParse((string)se.Element("ObservableAfterAction") ?? "false", out var oa) && oa;
         bool allowMissed = !bool.TryParse((string)se.Element("AllowMissedOpportunityLetter") ?? "true", out var am) || am;
 
+        // Optional documentary metadata & developer-only technical notes (NEVER shipped in game files)
+        var metaElem = se.Element("Metadata");
+        var metadata = new SecretMetadata(
+            Rarity: ReadOptionalChild(metaElem, se, "Rarity"),
+            Dlc: ReadOptionalChild(metaElem, se, "Dlc"),
+            LegacyId: ReadOptionalChild(metaElem, se, "LegacyId"),
+            IntroducedIn: ReadOptionalChild(metaElem, se, "IntroducedIn"),
+            ValidationNotes: ReadOptionalChild(metaElem, se, "ValidationNotes"));
+        string devNotes = ((string)se.Element("DevNotes") ?? "").Trim();
+
         return new ParsedSecret(
-            id, category, modPackageId, relatedMods, requiredMods, linkedOptions,
+            id, category, modPackageId, relatedMods, requiredMods, anyRequiredMods, linkedOptions,
             titleKey, hintKey, revealKey, textsByLang,
-            obsFlags, combineMode, obsLevel, attentiveSec, attentiveCumulative, obsAfter, allowMissed);
+            prereqFlags, obsFlags, combineMode, obsLevel, attentiveSec, attentiveCumulative, obsAfter, allowMissed,
+            metadata, devNotes);
     }
 
     private static ParsedOption ParseAndValidateOption(
@@ -269,7 +286,7 @@ internal static class Program
     {
         string id = ((string)oe.Attribute("id") ?? (string)oe.Element("Id") ?? "").Trim();
         if (string.IsNullOrEmpty(id) || !ValidIdRegex.IsMatch(id))
-            ReportError(errors, file, oe, "SCG007", $"Invalid option id '{id}'.");
+            ReportError(errors, file, oe, "SCG007", $"Invalid option id '{id}'. Must be strictly lowercase and match ^[a-z0-9][a-z0-9._-]{{1,127}}$.");
         else if (!seenIds.Add(id))
             ReportError(errors, file, oe, "SCG007", $"Duplicate option id '{id}' in manifest.");
 
@@ -281,6 +298,41 @@ internal static class Program
         var reqSecrets = ReadStringList(oe.Element("RequiredSecrets"));
         if (reqSecrets.Count == 0)
             ReportError(errors, file, oe, "SCG007", $"Secret option '{id}' must reference at least one secret in <RequiredSecrets>.");
+
+        // Optional v1.1 numeric bounds, step & float displayMode
+        string minStr = ((string)oe.Attribute("min") ?? (string)oe.Element("Min") ?? "").Trim();
+        string maxStr = ((string)oe.Attribute("max") ?? (string)oe.Element("Max") ?? "").Trim();
+        string stepStr = ((string)oe.Attribute("step") ?? (string)oe.Element("Step") ?? "").Trim();
+        string displayModeStr = ((string)oe.Attribute("displayMode") ?? (string)oe.Element("DisplayMode") ?? "Raw").Trim();
+
+        bool hasRange = false;
+        float minVal = 0f, maxVal = 0f, stepVal = 0f;
+        if (!string.IsNullOrEmpty(minStr) || !string.IsNullOrEmpty(maxStr))
+        {
+            if (!float.TryParse(minStr, NumberStyles.Float, CultureInfo.InvariantCulture, out minVal) ||
+                !float.TryParse(maxStr, NumberStyles.Float, CultureInfo.InvariantCulture, out maxVal))
+            {
+                ReportError(errors, file, oe, "SCG007", $"Option '{id}' must specify valid numeric 'min' and 'max' values when declaring a range.");
+            }
+            else
+            {
+                hasRange = true;
+            }
+        }
+        if (!string.IsNullOrEmpty(stepStr))
+        {
+            if (!float.TryParse(stepStr, NumberStyles.Float, CultureInfo.InvariantCulture, out stepVal) || stepVal < 0f)
+                ReportError(errors, file, oe, "SCG007", $"Option '{id}' has invalid step '{stepStr}'.");
+        }
+        if (!ValidFloatDisplayModes.Contains(displayModeStr))
+        {
+            ReportError(errors, file, oe, "SCG007", $"Option '{id}' has invalid displayMode '{displayModeStr}'. Allowed: Raw, PercentRatio, PercentDirect, Multiplier.");
+            displayModeStr = "Raw";
+        }
+        else
+        {
+            displayModeStr = ValidFloatDisplayModes.First(m => string.Equals(m, displayModeStr, StringComparison.OrdinalIgnoreCase));
+        }
 
         string slug = MakeSafeKeySlug(id);
         string labelKey = $"{keyPrefix}_SCOpt_{slug}_Label";
@@ -302,7 +354,16 @@ internal static class Program
             textsByLang[lang] = (lbl, tip);
         }
 
-        return new ParsedOption(id, modPackageId, typeStr, defaultVal, reqSecrets, labelKey, tipKey, textsByLang);
+        string devNotes = ((string)oe.Element("DevNotes") ?? "").Trim();
+
+        return new ParsedOption(
+            id, modPackageId, typeStr, defaultVal, reqSecrets, labelKey, tipKey, textsByLang,
+            hasRange, minVal, maxVal, stepVal, displayModeStr, devNotes);
+    }
+
+    private static string ReadOptionalChild(XElement metaElem, XElement secretElem, string name)
+    {
+        return ((string)metaElem?.Element(name) ?? (string)secretElem?.Element(name) ?? "").Trim();
     }
 
     private static void WriteKeyedXml(string path, string lang, List<ParsedSecret> secrets, List<ParsedOption> options)
@@ -330,17 +391,58 @@ internal static class Program
         WriteIfChanged(path, xdoc.ToString() + Environment.NewLine);
     }
 
-    private static void WriteMarkdown01(string path, string modName, string lang, List<ParsedSecret> secrets)
+    private static HashSet<string> ReadCheckedIdsFromMarkdown01(string path)
     {
+        var checkedIds = new HashSet<string>(StringComparer.Ordinal);
+        if (!File.Exists(path))
+            return checkedIds;
+
+        foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
+        {
+            var m = CheckboxLineRegex.Match(line);
+            if (!m.Success)
+                continue;
+            string st = m.Groups["state"].Value;
+            if (!string.Equals(st, "x", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string id = m.Groups["cid"].Success ? m.Groups["cid"].Value : m.Groups["bid"].Value;
+            if (!string.IsNullOrEmpty(id))
+                checkedIds.Add(id);
+        }
+        return checkedIds;
+    }
+
+    private static void WriteMarkdown01(string path, string modName, string lang, List<ParsedSecret> secrets, List<ParsedOption> options)
+    {
+        // Preserve player/reviewer checkbox states by stable secret ID across regenerations
+        var checkedIds = ReadCheckedIdsFromMarkdown01(path);
+        int checkedCount = secrets.Count(s => checkedIds.Contains(s.Id));
+
         var sb = new StringBuilder();
         sb.AppendLine($"# 01 — Découverte ({modName})");
         sb.AppendLine();
         sb.AppendLine("> Fichier personnel généré automatiquement depuis `spoilcheck_secrets.xml` (non requis en jeu).");
+        sb.AppendLine("> Les cases cochées `[x]` sont préservées automatiquement par identifiant stable lors des régénérations.");
         sb.AppendLine();
+
+        // Aggregated non-revealing statistics
+        AppendAggregatedStats(sb, secrets, options, checkedCount, includeCheckedCount: true);
+
         foreach (var s in secrets)
         {
             var t = s.Texts[lang];
-            sb.AppendLine($"- **{t.Title}** (`{s.Id}` — *{s.Category}*)");
+            string box = checkedIds.Contains(s.Id) ? "x" : " ";
+
+            // Strictly non-revealing badges ONLY (NEVER Hints, Reveals, ValidationNotes, DevNotes, or LegacyId)
+            var badges = new List<string> { $"*{s.Category}*" };
+            if (!string.IsNullOrEmpty(s.Metadata.Rarity))
+                badges.Add($"Rareté : {s.Metadata.Rarity}");
+            if (!string.IsNullOrEmpty(s.Metadata.Dlc))
+                badges.Add($"DLC : {s.Metadata.Dlc}");
+            if (!string.IsNullOrEmpty(s.Metadata.IntroducedIn))
+                badges.Add($"v{s.Metadata.IntroducedIn}");
+
+            sb.AppendLine($"- [{box}] **{t.Title}** (`{s.Id}` — {string.Join(" · ", badges)}) <!-- sc-id:{s.Id} -->");
         }
         WriteIfChanged(path, sb.ToString());
     }
@@ -351,13 +453,17 @@ internal static class Program
         sb.AppendLine($"# 02 — Indices & Guides de recherche ({modName})");
         sb.AppendLine();
         sb.AppendLine("> Fichier personnel généré automatiquement depuis `spoilcheck_secrets.xml` (non requis en jeu).");
+        sb.AppendLine("> Dépliez uniquement l'entrée souhaitée pour consulter son guide de recherche.");
         sb.AppendLine();
         foreach (var s in secrets)
         {
             var t = s.Texts[lang];
-            sb.AppendLine($"## {t.Title} (`{s.Id}`)");
+            sb.AppendLine("<details>");
+            sb.AppendLine($"<summary><strong>{EscapeHtml(t.Title)}</strong> (<code>{EscapeHtml(s.Id)}</code>)</summary>");
             sb.AppendLine();
             sb.AppendLine(t.Hint);
+            sb.AppendLine();
+            sb.AppendLine("</details>");
             sb.AppendLine();
         }
         WriteIfChanged(path, sb.ToString());
@@ -369,20 +475,52 @@ internal static class Program
         sb.AppendLine($"# 03 — Révélations complètes ({modName})");
         sb.AppendLine();
         sb.AppendLine("> Fichier personnel généré automatiquement depuis `spoilcheck_secrets.xml` (non requis en jeu).");
+        sb.AppendLine("> Contient les explications complètes, les métadonnées complètes et les notes techniques développeurs (exclues des fichiers distribués en jeu).");
         sb.AppendLine();
+
+        AppendAggregatedStats(sb, secrets, options, checkedCount: 0, includeCheckedCount: false);
+
         foreach (var s in secrets)
         {
             var t = s.Texts[lang];
-            sb.AppendLine($"## {t.Title} (`{s.Id}` — *{s.Category}*)");
+            sb.AppendLine("<details>");
+            sb.AppendLine($"<summary><strong>{EscapeHtml(t.Title)}</strong> (<code>{EscapeHtml(s.Id)}</code> — <em>{EscapeHtml(s.Category)}</em>)</summary>");
             sb.AppendLine();
             sb.AppendLine(t.Reveal);
-            if (s.LinkedOptions.Count > 0)
+
+            var metaItems = new List<string>();
+            if (!string.IsNullOrEmpty(s.Metadata.Rarity)) metaItems.Add($"Rareté : `{s.Metadata.Rarity}`");
+            if (!string.IsNullOrEmpty(s.Metadata.Dlc)) metaItems.Add($"DLC : `{s.Metadata.Dlc}`");
+            if (!string.IsNullOrEmpty(s.Metadata.IntroducedIn)) metaItems.Add($"Introduit en : `{s.Metadata.IntroducedIn}`");
+            if (!string.IsNullOrEmpty(s.Metadata.LegacyId)) metaItems.Add($"Ancien ID : `{s.Metadata.LegacyId}`");
+            if (s.RequiredMods.Count > 0) metaItems.Add($"Mods requis (ET) : `{string.Join("`, `", s.RequiredMods)}`");
+            if (s.AnyRequiredMods.Count > 0) metaItems.Add($"Mods requis (OU) : `{string.Join("`, `", s.AnyRequiredMods)}`");
+            if (!string.IsNullOrEmpty(s.PrerequisiteFlags)) metaItems.Add($"Prérequis obligatoires : `{s.PrerequisiteFlags}`");
+            if (s.LinkedOptions.Count > 0) metaItems.Add($"Options liées : `{string.Join("`, `", s.LinkedOptions)}`");
+
+            if (metaItems.Count > 0)
             {
                 sb.AppendLine();
-                sb.AppendLine($"*Options liées :* `{string.Join("`, `", s.LinkedOptions)}`");
+                sb.AppendLine("- " + string.Join("\n- ", metaItems));
             }
+
+            if (!string.IsNullOrEmpty(s.Metadata.ValidationNotes))
+            {
+                sb.AppendLine();
+                sb.AppendLine($"> **Notes de validation :** {s.Metadata.ValidationNotes}");
+            }
+
+            if (!string.IsNullOrEmpty(s.DevNotes))
+            {
+                sb.AppendLine();
+                sb.AppendLine($"> **Notes techniques (développeurs uniquement) :** {s.DevNotes}");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("</details>");
             sb.AppendLine();
         }
+
         if (options.Count > 0)
         {
             sb.AppendLine("## Options secrètes");
@@ -390,10 +528,56 @@ internal static class Program
             foreach (var o in options)
             {
                 var t = o.Texts[lang];
-                sb.AppendLine($"- **{t.Label}** (`{o.Id}`, type `{o.Type}`, défaut `{o.DefaultValue}`, secrets requis : `{string.Join("`, `", o.RequiredSecrets)}`)");
+                var extra = new List<string>
+                {
+                    $"type `{o.Type}`",
+                    $"défaut `{o.DefaultValue}`"
+                };
+                if (o.HasRange)
+                    extra.Add($"plage `{o.MinValue.ToString("0.###", CultureInfo.InvariantCulture)}..{o.MaxValue.ToString("0.###", CultureInfo.InvariantCulture)}`");
+                if (o.Step > 0f)
+                    extra.Add($"pas `{o.Step.ToString("0.###", CultureInfo.InvariantCulture)}`");
+                if (!string.Equals(o.DisplayMode, "Raw", StringComparison.OrdinalIgnoreCase))
+                    extra.Add($"affichage `{o.DisplayMode}`");
+                extra.Add($"secrets requis : `{string.Join("`, `", o.RequiredSecrets)}`");
+
+                sb.AppendLine($"- **{t.Label}** (`{o.Id}` — {string.Join(", ", extra)})");
+                if (!string.IsNullOrEmpty(o.DevNotes))
+                    sb.AppendLine($"  - *Notes techniques (développeurs) :* {o.DevNotes}");
             }
         }
         WriteIfChanged(path, sb.ToString());
+    }
+
+    private static void AppendAggregatedStats(StringBuilder sb, List<ParsedSecret> secrets, List<ParsedOption> options, int checkedCount, bool includeCheckedCount)
+    {
+        int discoveries = secrets.Count(s => s.Category == "Discovery");
+        int exploits = secrets.Count(s => s.Category == "Exploit");
+        int interactions = secrets.Count(s => s.Category == "Interaction");
+
+        sb.AppendLine("## Statistiques");
+        sb.AppendLine();
+        if (includeCheckedCount)
+            sb.AppendLine($"- **Progression cochée :** `{checkedCount} / {secrets.Count}`");
+        sb.AppendLine($"- **Total secrets :** `{secrets.Count}` (`Discovery` : {discoveries} · `Exploit` : {exploits} · `Interaction` : {interactions})");
+        if (options.Count > 0)
+            sb.AppendLine($"- **Options secrètes liées :** `{options.Count}`");
+
+        var byRarity = secrets.Where(s => !string.IsNullOrEmpty(s.Metadata.Rarity))
+            .GroupBy(s => s.Metadata.Rarity, StringComparer.OrdinalIgnoreCase)
+            .Select(g => $"{g.Key} ({g.Count()})")
+            .ToList();
+        if (byRarity.Count > 0)
+            sb.AppendLine($"- **Par rareté :** {string.Join(" · ", byRarity)}");
+
+        var byDlc = secrets.Where(s => !string.IsNullOrEmpty(s.Metadata.Dlc))
+            .GroupBy(s => s.Metadata.Dlc, StringComparer.OrdinalIgnoreCase)
+            .Select(g => $"{g.Key} ({g.Count()})")
+            .ToList();
+        if (byDlc.Count > 0)
+            sb.AppendLine($"- **Par DLC :** {string.Join(" · ", byDlc)}");
+
+        sb.AppendLine();
     }
 
     private static void WriteCSharpRegistration(string path, string ns, string modPackageId, string modName, List<ParsedSecret> secrets, List<ParsedOption> options)
@@ -401,6 +585,7 @@ internal static class Program
         var sb = new StringBuilder();
         sb.AppendLine($"// Auto-generated by SpoilCheckTextGen v{GeneratorVersion} from spoilcheck_secrets.xml");
         sb.AppendLine("// Shipped compiled inside the mod assembly so the distributed mod needs NO Spoilers/ folder.");
+        sb.AppendLine("// Documentary <Metadata> and technical <DevNotes> are intentionally excluded from runtime code.");
         sb.AppendLine("using SpoilCheck.Bridge;");
         sb.AppendLine();
         sb.AppendLine($"namespace {ns}");
@@ -429,12 +614,16 @@ internal static class Program
                 sb.AppendLine($"                RelatedModPackageIds = new[] {{ {string.Join(", ", s.RelatedMods.Select(Lit))} }},");
             if (s.RequiredMods.Count > 0)
                 sb.AppendLine($"                RequiredModPackageIds = new[] {{ {string.Join(", ", s.RequiredMods.Select(Lit))} }},");
+            if (s.AnyRequiredMods.Count > 0)
+                sb.AppendLine($"                AnyRequiredModPackageIds = new[] {{ {string.Join(", ", s.AnyRequiredMods.Select(Lit))} }},");
             sb.AppendLine($"                TitleKey = {Lit(s.TitleKey)},");
             sb.AppendLine($"                HintKey = {Lit(s.HintKey)},");
             sb.AppendLine($"                RevealKey = {Lit(s.RevealKey)},");
             sb.AppendLine($"                FallbackTitle = {Lit(fb.Title)},");
             sb.AppendLine($"                FallbackHint = {Lit(fb.Hint)},");
             sb.AppendLine($"                FallbackReveal = {Lit(fb.Reveal)},");
+            if (!string.IsNullOrEmpty(s.PrerequisiteFlags))
+                sb.AppendLine($"                PrerequisiteFlags = {FormatFlagsExpr(s.PrerequisiteFlags)},");
             sb.AppendLine($"                ObservationFlags = {flagsExpr},");
             sb.AppendLine($"                CombineMode = {combineExpr},");
             sb.AppendLine($"                ObservationLevel = BridgeObservationLevel.{s.ObservationLevel},");
@@ -471,6 +660,16 @@ internal static class Program
             sb.AppendLine($"                ValueTypeCode = {typeCode},");
             sb.AppendLine($"                SerializedDefault = {Lit(o.DefaultValue)},");
             sb.AppendLine($"                RequiredSecretIds = new[] {{ {string.Join(", ", o.RequiredSecrets.Select(Lit))} }},");
+            if (o.HasRange)
+            {
+                sb.AppendLine("                HasRange = true,");
+                sb.AppendLine($"                MinValue = {o.MinValue.ToString("0.###", CultureInfo.InvariantCulture)}f,");
+                sb.AppendLine($"                MaxValue = {o.MaxValue.ToString("0.###", CultureInfo.InvariantCulture)}f,");
+            }
+            if (o.Step > 0f)
+                sb.AppendLine($"                Step = {o.Step.ToString("0.###", CultureInfo.InvariantCulture)}f,");
+            if (!string.Equals(o.DisplayMode, "Raw", StringComparison.OrdinalIgnoreCase))
+                sb.AppendLine($"                DisplayMode = BridgeFloatDisplayMode.{o.DisplayMode},");
             sb.AppendLine("            });");
         }
 
@@ -486,6 +685,12 @@ internal static class Program
         if (parts.Length == 0)
             return "BridgeObservationFlags.UnfoggedZone | BridgeObservationFlags.DirectObservation";
         return string.Join(" | ", parts.Select(p => $"BridgeObservationFlags.{p.Trim()}"));
+    }
+
+    private static string EscapeHtml(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+        return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
     }
 
     private static string Lit(string s)
@@ -542,24 +747,35 @@ internal static class Program
         Console.WriteLine("Usage: SpoilCheckTextGen --manifest <Spoilers/spoilcheck_secrets.xml> [--mod-root <dir>] [--version-dir 1.7] [--csharp-out <file.g.cs>] [--namespace <ns>] [--no-markdown]");
     }
 
+    private sealed record SecretMetadata(
+        string Rarity,
+        string Dlc,
+        string LegacyId,
+        string IntroducedIn,
+        string ValidationNotes);
+
     private sealed record ParsedSecret(
         string Id,
         string Category,
         string OwnerModPackageId,
         List<string> RelatedMods,
         List<string> RequiredMods,
+        List<string> AnyRequiredMods,
         List<string> LinkedOptions,
         string TitleKey,
         string HintKey,
         string RevealKey,
         Dictionary<string, (string Title, string Hint, string Reveal)> Texts,
+        string PrerequisiteFlags,
         string ObservationFlags,
         string CombineMode,
         string ObservationLevel,
         float AttentiveDurationSeconds,
         bool AttentiveCumulative,
         bool ObservableAfterAction,
-        bool AllowMissedOpportunityLetter);
+        bool AllowMissedOpportunityLetter,
+        SecretMetadata Metadata,
+        string DevNotes);
 
     private sealed record ParsedOption(
         string Id,
@@ -569,5 +785,11 @@ internal static class Program
         List<string> RequiredSecrets,
         string LabelKey,
         string TipKey,
-        Dictionary<string, (string Label, string Tooltip)> Texts);
+        Dictionary<string, (string Label, string Tooltip)> Texts,
+        bool HasRange,
+        float MinValue,
+        float MaxValue,
+        float Step,
+        string DisplayMode,
+        string DevNotes);
 }
