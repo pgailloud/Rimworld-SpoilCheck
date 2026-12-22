@@ -806,6 +806,7 @@ namespace SpoilCheck.Testing
             };
             isolatedPhotosFolder = Path.Combine(ProfileManager.PhotosFolder, TestPhotoDirPrefix + tag);
             trackedTestLetters.Clear();
+            UI.MainTabWindow_SpoilCheck.MarkContextChanged();
         }
 
         private static List<Letter> DetachTrackedLettersLocked()
@@ -845,6 +846,7 @@ namespace SpoilCheck.Testing
             MissedOpportunityService.ClearTestSessionPending();
             PolaroidOverlayController.ResetRuntimeState();
             WaylithPhotoCapture.CloseManualViewfinder();
+            UI.MainTabWindow_SpoilCheck.ResetStateForContextChange();
 
             // 2. Remove any Spoil Check letters created during the SecretTesting session
             var stack = Current.Game != null ? Find.LetterStack : null;

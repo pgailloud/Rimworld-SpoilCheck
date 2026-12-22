@@ -4,6 +4,7 @@
   <author>Laurient</author>
   <packageId>Laurient.SpoilCheck</packageId>
   <modVersion>1.1.2</modVersion>
+  <url>https://github.com/pgailloud/Rimworld-SpoilCheck</url>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>

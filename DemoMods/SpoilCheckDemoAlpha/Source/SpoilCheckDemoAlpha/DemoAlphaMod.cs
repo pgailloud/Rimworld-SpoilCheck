@@ -73,8 +73,11 @@ namespace SpoilCheckDemoAlpha
             SpoilCheckBridge.DrawFloatSecretOption(listing, OptionPotencyPct, "Spore Potency (%)", ref Settings.FallbackSporePotencyPct, 5f, 100f, "0", "%");
             SpoilCheckBridge.DrawBoolSecretOption(listing, OptionHarmonicBloom, "Enable Harmonic Bloom (2-secret option)", ref Settings.FallbackHarmonicBloom);
 
-            listing.Gap(10f);
-            listing.Label($"[Debug] Current effective Spore Potency in simulation: {EffectiveSporePotencyPct:0.#}% | Harmonic Bloom: {EffectiveHarmonicBloom}");
+            if (Prefs.DevMode)
+            {
+                listing.Gap(10f);
+                listing.Label($"[Debug] Current effective Spore Potency in simulation: {EffectiveSporePotencyPct:0.#}% | Harmonic Bloom: {EffectiveHarmonicBloom}");
+            }
             listing.End();
         }
     }

@@ -74,6 +74,7 @@ namespace SpoilCheck.Patches
             ObservationManager.ResetRuntimeState();
             PolaroidOverlayController.ResetRuntimeState();
             ProfileManager.ResetViewedProfileToActive();
+            UI.MainTabWindow_SpoilCheck.ResetStateForContextChange();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
         }
     }

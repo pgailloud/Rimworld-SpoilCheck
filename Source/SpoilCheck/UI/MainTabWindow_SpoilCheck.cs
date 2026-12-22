@@ -24,6 +24,8 @@ namespace SpoilCheck.UI
     {
         private const string InteractionsCollectionKey = "__INTERACTIONS__";
 
+        private static int globalContextEpoch;
+
         private string selectedModOrCollection = InteractionsCollectionKey;
         private string selectedSecretId;
         private string searchQuery = string.Empty;
@@ -31,7 +33,75 @@ namespace SpoilCheck.UI
         private SecretCategory? categoryFilter;
         private SecretSortMode sortMode = SecretSortMode.Title;
 
+        private int observedContextEpoch = -1;
+        private string observedProfileId;
+        private bool observedProfileIsGlobal;
+
         private bool HideUndiscoveredCounts => stateFilter.HasValue && stateFilter.Value != SecretDisplayState.Hidden;
+
+        /// <summary>
+        /// Thread-safe context invalidation (e.g., entering an isolated test sandbox).
+        /// Forces the next open/render to reset filters, search, selection, and scroll positions before drawing.
+        /// </summary>
+        public static void MarkContextChanged()
+        {
+            System.Threading.Interlocked.Increment(ref globalContextEpoch);
+        }
+
+        /// <summary>
+        /// Main-thread context reset (new game, load save including same colony, return to main menu, test session exit).
+        /// </summary>
+        public static void ResetStateForContextChange()
+        {
+            MarkContextChanged();
+            try
+            {
+                var def = DefDatabase<MainButtonDef>.GetNamedSilentFail("SpoilCheck_MainTab");
+                if (def?.TabWindow is MainTabWindow_SpoilCheck win)
+                {
+                    win.ResetInstanceViewState();
+                    win.observedContextEpoch = -1;
+                    win.observedProfileId = null;
+                }
+            }
+            catch
+            {
+                // Safe during early startup or entry transitions where DefDatabase/UI is unavailable
+            }
+        }
+
+        private void ResetInstanceViewState()
+        {
+            stateFilter = SecretDisplayState.Discovered;
+            categoryFilter = null;
+            searchQuery = string.Empty;
+            selectedSecretId = null;
+            selectedModOrCollection = InteractionsCollectionKey;
+            sortMode = SecretSortMode.Title;
+            leftScroll = Vector2.zero;
+            centerScroll = Vector2.zero;
+            rightScroll = Vector2.zero;
+        }
+
+        private void SyncContextBeforeRenderOrAction(SecretProfile viewed)
+        {
+            int curEpoch = System.Threading.Volatile.Read(ref globalContextEpoch);
+            string curProfileId = viewed?.ProfileId;
+            bool curIsGlobal = viewed?.IsGlobal ?? false;
+
+            bool contextChanged =
+                observedContextEpoch != curEpoch ||
+                observedProfileIsGlobal != curIsGlobal ||
+                !string.Equals(observedProfileId, curProfileId, StringComparison.Ordinal);
+
+            if (!contextChanged)
+                return;
+
+            ResetInstanceViewState();
+            observedContextEpoch = curEpoch;
+            observedProfileId = curProfileId;
+            observedProfileIsGlobal = curIsGlobal;
+        }
 
         private Vector2 leftScroll;
         private Vector2 centerScroll;
@@ -70,6 +140,11 @@ namespace SpoilCheck.UI
             }
 
             var viewed = ProfileManager.ViewedProfile ?? ProfileManager.LocalProfile ?? ProfileManager.GlobalProfile;
+
+            // Synchronize context BEFORE applying targeted focus so the next DoWindowContents()
+            // frame does NOT reset FocusSecret()'s selection/filter.
+            SyncContextBeforeRenderOrAction(viewed);
+
             var targetState = viewed?.GetDisplayState(secretId) ?? SecretDisplayState.Hidden;
 
             // Never switch automatically to "All states" or "Hidden" (which could reveal other hidden secrets):
@@ -89,6 +164,9 @@ namespace SpoilCheck.UI
                 ? InteractionsCollectionKey
                 : def.OwnerModPackageId;
             selectedSecretId = secretId;
+            leftScroll = Vector2.zero;
+            centerScroll = Vector2.zero;
+            rightScroll = Vector2.zero;
             MarkViewedIfUnread(secretId);
         }
 
@@ -96,6 +174,7 @@ namespace SpoilCheck.UI
         {
             base.PostOpen();
             ProfileManager.EnsureGlobalLoaded();
+            SyncContextBeforeRenderOrAction(ProfileManager.ViewedProfile);
 
             var mods = SecretRegistry.GetRegisteredModPackageIds();
             bool hasInteractions = SecretRegistry.GetAvailableInteractions().Any();
@@ -112,6 +191,9 @@ namespace SpoilCheck.UI
             var viewed = ProfileManager.ViewedProfile;
             if (viewed == null)
                 return;
+
+            // Detect any context/profile change BEFORE drawing a single pixel (prevents fugitive frame leaks)
+            SyncContextBeforeRenderOrAction(viewed);
 
             // 1. Top bar (Profile selector, copy button, search, sort, overall progression)
             float topBarHeight = ProfileManager.IsViewingNonGoverningProfile ? 92f : 68f;
@@ -152,11 +234,19 @@ namespace SpoilCheck.UI
                 {
                     opts.Add(new FloatMenuOption(
                         "SpoilCheck_UI_ProfileLocalLabel".Translate(ProfileManager.LocalProfile.ProfileName).Resolve(),
-                        () => ProfileManager.ViewedProfile = ProfileManager.LocalProfile));
+                        () =>
+                        {
+                            ProfileManager.ViewedProfile = ProfileManager.LocalProfile;
+                            SyncContextBeforeRenderOrAction(ProfileManager.ViewedProfile);
+                        }));
                 }
                 opts.Add(new FloatMenuOption(
                     "SpoilCheck_UI_ProfileGlobalLabel".Translate(ProfileManager.GlobalProfile.ProfileName).Resolve(),
-                    () => ProfileManager.ViewedProfile = ProfileManager.GlobalProfile));
+                    () =>
+                    {
+                        ProfileManager.ViewedProfile = ProfileManager.GlobalProfile;
+                        SyncContextBeforeRenderOrAction(ProfileManager.ViewedProfile);
+                    }));
                 Find.WindowStack.Add(new FloatMenu(opts));
             }
 

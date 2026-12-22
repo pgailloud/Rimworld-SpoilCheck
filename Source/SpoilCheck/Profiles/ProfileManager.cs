@@ -404,6 +404,7 @@ namespace SpoilCheck.Profiles
             Polaroid.PolaroidOverlayController.ResetRuntimeState();
             SpoilCheckTestSessionManager.OnGameLoadedOrStarted();
             ProfileManager.ResetViewedProfileToActive();
+            UI.MainTabWindow_SpoilCheck.ResetStateForContextChange();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
         }
 
@@ -415,6 +416,7 @@ namespace SpoilCheck.Profiles
             Polaroid.PolaroidOverlayController.ResetRuntimeState();
             SpoilCheckTestSessionManager.OnGameLoadedOrStarted();
             ProfileManager.ResetViewedProfileToActive();
+            UI.MainTabWindow_SpoilCheck.ResetStateForContextChange();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
         }
 
