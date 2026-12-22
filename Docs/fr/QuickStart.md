@@ -8,7 +8,7 @@ Ce guide explique comment intégrer **Spoil Check** dans un mod RimWorld 1.7 en 
 
 - RimWorld **1.7** (`.NET 10.0` / Waylith)
 - Le fichier public autoportant [`PublicBridge/SpoilCheckBridge.cs`](../../PublicBridge/SpoilCheckBridge.cs)
-- (Recommandé) L'outil générateur commun [`Tools/SpoilCheckTextGen/`](../../Tools/SpoilCheckTextGen/) pour gérer la source de vérité unique de vos textes `01 / 02 / 03`
+- (Recommandé) L'outil générateur commun `Tools/SpoilCheckTextGen/` (disponible dans le dépôt source public) pour gérer la source de vérité unique de vos textes `01 / 02 / 03`
 
 ---
 
@@ -95,7 +95,7 @@ Ajoutez l'import MSBuild à la fin de votre `.csproj` (exemple minimal complet p
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <OutputPath>..\..\1.7\Assemblies\</OutputPath>
-    <RimWorldDir Condition="'$(RimWorldDir)' == ''">F:\Jeux\Steam\steamapps\common\RimWorld</RimWorldDir>
+    <RimWorldDir Condition="'$(RimWorldDir)' == ''">$(RIMWORLD_DIR)</RimWorldDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="path\to\PublicBridge\SpoilCheckBridge.cs" Link="SpoilCheckBridge.cs" />
@@ -186,4 +186,4 @@ SpoilCheckBridge.DrawFloatSecretOption(
     });
 ```
 
-Voir aussi l'exemple complet et compilable dans [`Examples/MinimalIntegration/`](../../Examples/MinimalIntegration/).
+Voir aussi l'exemple complet et compilable dans `Examples/MinimalIntegration/` (disponible dans le dépôt source public).

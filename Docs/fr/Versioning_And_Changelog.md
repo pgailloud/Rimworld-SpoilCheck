@@ -16,6 +16,12 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
 
 ## Historique des versions
 
+### v1.1.2 — Stabilisation pour la première publication publique (API / ABI v1.2)
+- **Filtre anti-spoiler « Découvert » par défaut** : l'interface principale s'ouvre désormais sur le filtre existant **Découvert** (`SecretDisplayState.Discovered`) et masque les catégories vides, les mods sans découverte et les dénominateurs `/total` cachés hors filtres *Tous les états* / *Caché*, évitant toute révélation involontaire à la première installation.
+- **Ouverture ciblée depuis une lettre sans fuite** : l'ouverture d'une fiche depuis une lettre *Spoiled ! et rencontré* bascule strictement sur le filtre d'état correspondant au secret ciblé plutôt que sur *Tous les états*.
+- **Hygiène de distribution & identité visuelle** : ajout de la licence MIT (`LICENSE`), finalisation de la vignette Steam Workshop `About/Preview.png` et d'une icône dédiée cohérente `About/ModIcon.png`, suppression des chemins locaux dans les `.csproj` et guides QuickStart, exclusion du runner QA de la build `Release` via `#if SPOILCHECK_QA` et ajout d'un script reproductible de packaging (`Tools/BuildReleasePackage.ps1`).
+- **Rétrocompatibilité complète** : l'API/ABI reste strictement en **v1.2**, compatible avec tous les ponts v1.0 / v1.1 / v1.2 et le compagnon facultatif `SpoilCheck.BridgeTools.dll`.
+
 ### v1.1.1 — Mode de test anti-spoiler pour agents IA (GABS / RimBridgeServer)
 - **Modes `Normal`, `TechnicalTesting` et `SecretTesting`** : moteur 100 % en mémoire (`SpoilCheckTestSessionManager`), jamais activé par la seule présence ou connexion de GABS ; `TechnicalTesting` par défaut pour les sessions explicitement déclarées comme automatisées.
 - **Avertissement in-game `SPOILER ALERT` (5 s ou 10 s temps réel)** : message simplifié (*« Des secrets vont être révélés. Détournez le regard ! »* / *"Secrets are about to be revealed. Look away now!"*), section « Tests automatisés » dans les options de Spoil Check (*Afficher les avertissements anti-spoiler* activé par défaut + durée configurable **5 s** par défaut ou **10 s**, masquée si désactivé), paramètre facultatif `showSpoilerAlert` (distinct de `waitForAlert`) sur `begin_test_session` et `set_test_mode`, fonctionne en jeu (y compris en pause) et au menu principal, strictement non révélateur, affiché une seule fois par séquence continue de `SecretTesting` et réarmé à chaque nouvelle séquence distincte.

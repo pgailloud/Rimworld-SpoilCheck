@@ -15,6 +15,12 @@
 
 ## Changelog
 
+### v1.1.2 — First Public Release Stabilization (API / ABI v1.2)
+- **Default anti-spoiler *Discovered* filter**: the main Spoil Check tab now defaults to the existing **Discovered** filter (`SecretDisplayState.Discovered`) and hides empty categories, empty mods, and undiscovered `/total` denominators whenever filtered away from *All states* / *Hidden*, preventing involuntary spoiler leaks on first install.
+- **Targeted letter focus without spoiler leaks**: clicking *Open Spoil Check card* from a *Spoiled! and encountered* letter switches strictly to that secret's own non-hidden state filter rather than switching to *All states*.
+- **Distribution hygiene & visual identity**: added MIT `LICENSE`, finalized Steam Workshop `About/Preview.png` and cohesive `About/ModIcon.png`, removed local machine paths from `.csproj` and Quick Start templates, gated internal QA runners behind `#if SPOILCHECK_QA` so Release `SpoilCheck.dll` ships clean, and added reproducible release packaging (`Tools/BuildReleasePackage.ps1`).
+- **Full backwards compatibility**: API/ABI remains strictly **v1.2**, compatible with all existing v1.0 / v1.1 / v1.2 bridges and optional `SpoilCheck.BridgeTools.dll`.
+
 ### v1.1.1 — Anti-Spoiler Automated Testing Mode for AI Agents (GABS / RimBridgeServer)
 - **`Normal`, `TechnicalTesting`, and `SecretTesting` modes**: strictly in-memory `SpoilCheckTestSessionManager` never auto-enabled by GABS presence/connection; explicit automated sessions default to `TechnicalTesting`.
 - **In-game real-time `SPOILER ALERT` overlay (5 s or 10 s)**: simplified message (*"Secrets are about to be revealed. Look away now!"* / *« Des secrets vont être révélés. Détournez le regard ! »*), "Automated Testing" section in Spoil Check mod settings (*Show anti-spoiler warnings* enabled by default + configurable **5 s** default or **10 s** duration hidden when disabled), optional `showSpoilerAlert` parameter (distinct from `waitForAlert`) on `begin_test_session` and `set_test_mode`, works in-game (including while paused) and on the main menu, strictly non-revealing, shown once per continuous `SecretTesting` sequence and re-armed on every new distinct sequence.

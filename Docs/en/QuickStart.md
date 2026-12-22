@@ -8,7 +8,7 @@ Integrate **Spoil Check** into any RimWorld 1.7 mod in **5 minutes** with **zero
 
 - RimWorld **1.7** (`.NET 10.0` / Waylith)
 - The standalone public bridge file [`PublicBridge/SpoilCheckBridge.cs`](../../PublicBridge/SpoilCheckBridge.cs)
-- (Recommended) The shared manifest generator [`Tools/SpoilCheckTextGen/`](../../Tools/SpoilCheckTextGen/) to maintain a single source of truth for your `01 / 02 / 03` texts
+- (Recommended) The shared manifest generator `Tools/SpoilCheckTextGen/` (available in the public source repository) to maintain a single source of truth for your `01 / 02 / 03` texts
 
 ---
 
@@ -95,7 +95,7 @@ Import the shared MSBuild target at the bottom of your `.csproj` (complete minim
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <OutputPath>..\..\1.7\Assemblies\</OutputPath>
-    <RimWorldDir Condition="'$(RimWorldDir)' == ''">F:\Jeux\Steam\steamapps\common\RimWorld</RimWorldDir>
+    <RimWorldDir Condition="'$(RimWorldDir)' == ''">$(RIMWORLD_DIR)</RimWorldDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="path\to\PublicBridge\SpoilCheckBridge.cs" Link="SpoilCheckBridge.cs" />
@@ -186,4 +186,4 @@ SpoilCheckBridge.DrawFloatSecretOption(
     });
 ```
 
-See the complete standalone compilable project in [`Examples/MinimalIntegration/`](../../Examples/MinimalIntegration/).
+See the complete standalone compilable project in `Examples/MinimalIntegration/` (available in the public source repository).
