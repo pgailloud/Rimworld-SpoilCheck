@@ -15,6 +15,13 @@
 
 ## Changelog
 
+### v1.1.1 — Anti-Spoiler Automated Testing Mode for AI Agents (GABS / RimBridgeServer)
+- **`Normal`, `TechnicalTesting`, and `SecretTesting` modes**: strictly in-memory `SpoilCheckTestSessionManager` never auto-enabled by GABS presence/connection; explicit automated sessions default to `TechnicalTesting`.
+- **In-game 5.0-second real-time `SPOILER ALERT` overlay**: works in-game (including while paused) and on the main menu, strictly non-revealing, dual-locked (async wait by default + engine suppression), shown once per continuous `SecretTesting` sequence and re-armed on every new distinct sequence.
+- **Sandbox isolation & anti-contamination**: ephemeral in-memory Local & Global profiles, temporary `Photos/_TestSession_<id>/` folder auto-purged on exit and startup crash recovery, session context tokens on opportunities / deferred missed notifications / Polaroids preventing post-closure contamination of real profiles, and `isFromTestSession` letter tagging with automatic reload purge in `Normal` mode.
+- **Optional GABS companion** (`1.7/BridgeTools/SpoilCheck.BridgeTools.dll`, zero dependency in `SpoilCheck.dll`): `spoilcheck/begin_test_session`, `spoilcheck/set_test_mode`, `spoilcheck/heartbeat_test_session`, `spoilcheck/end_test_session`, `spoilcheck/get_test_session_status` + fallback `DebugActions`, plus triple recovery safety net (RAM-only state + GABP disconnect watch with 3s grace + inactivity TTL + clickable in-game button).
+- **Full backwards compatibility**: zero ABI changes for existing `SpoilCheckBridge.cs` v1.0 / v1.1 / v1.2 bridges. See [Anti-Spoiler Testing Protocol for AI Agents](Agent_Testing_Protocol.md).
+
 ### v1.1.0 — V1.1 Update (ABI / API v1.2, backwards-compatible with v1.0 / v1.1)
 - **Part A — Universal Field Guide Spawn Frequency (`0–500%`, default `100%`)**:
   - Added baseline-driven, non-cumulative `UniversalGuideLootController` targeting strictly loot entries that exclusively produce `SpoilCheck_UniversalGuide` (with reference deduplication, effective immediately on future loot rolls without restarting).

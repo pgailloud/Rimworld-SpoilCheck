@@ -16,6 +16,13 @@ Spoil Check expose deux constantes de version dans `SpoilCheckAbiV1` et `SpoilCh
 
 ## Historique des versions
 
+### v1.1.1 — Mode de test anti-spoiler pour agents IA (GABS / RimBridgeServer)
+- **Modes `Normal`, `TechnicalTesting` et `SecretTesting`** : moteur 100 % en mémoire (`SpoilCheckTestSessionManager`), jamais activé par la seule présence ou connexion de GABS ; `TechnicalTesting` par défaut pour les sessions explicitement déclarées comme automatisées.
+- **Avertissement in-game `SPOILER ALERT` (5,0 s temps réel)** : fonctionne en jeu (y compris en pause) et au menu principal, strictement non révélateur, double verrou (attente asynchrone par défaut + blocage moteur), affiché une seule fois par séquence continue de `SecretTesting` et réarmé à chaque nouvelle séquence distincte.
+- **Isolation & anti-contamination** : profils local et global éphémères en mémoire, dossier photos temporaire `Photos/_TestSession_<id>/` purgé automatiquement à la sortie et au redémarrage après crash, jetons de contexte sur les opportunités / notifications différées / Polaroids empêchant toute contamination des profils réels après clôture, et marquage `isFromTestSession` des lettres de test avec purge au rechargement en mode `Normal`.
+- **Compagnon facultatif GABS** (`1.7/BridgeTools/SpoilCheck.BridgeTools.dll`, zéro dépendance dans `SpoilCheck.dll`) : outils `spoilcheck/begin_test_session`, `spoilcheck/set_test_mode`, `spoilcheck/heartbeat_test_session`, `spoilcheck/end_test_session`, `spoilcheck/get_test_session_status` + `DebugActions` de secours, et triple filet de récupération (état RAM + surveillance déconnexion GABP avec grâce 3 s + bail TTL + bouton discret en jeu).
+- **Rétrocompatibilité totale** : aucune modification d'ABI ni des ponts `SpoilCheckBridge.cs` v1.0 / v1.1 / v1.2. Voir [Protocole de test anti-spoiler pour agents IA](Agent_Testing_Protocol.md).
+
 ### v1.1.0 — Mise à jour V1.1 (ABI / API v1.2, rétrocompatible v1.0 / v1.1)
 - **Volet A — Fréquence d'apparition des Guides universels (`0–500 %`, défaut `100 %`)** :
   - Ajout du réglage global non cumulatif basé sur des baselines immuables (`UniversalGuideLootController`), ne ciblant strictement que les entrées de butin produisant exclusivement `SpoilCheck_UniversalGuide` (avec déduplication par référence, effectif immédiatement sans redémarrer la partie).
