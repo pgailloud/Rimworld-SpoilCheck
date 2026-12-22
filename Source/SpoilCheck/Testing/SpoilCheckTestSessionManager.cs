@@ -81,10 +81,10 @@ namespace SpoilCheck.Testing
         private static PropertyInfo gabpSessionCountProp;
 
         // QA-only deterministic hooks (null = use user's SpoilCheckSettings preferences)
-        internal static float? AlertDurationSecondsOverride;
-        internal static Func<int?> DebugSessionCountProviderOverride;
+        internal static float? AlertDurationSecondsOverride = null;
+        internal static Func<int?> DebugSessionCountProviderOverride = null;
         internal static float DisconnectGraceSecondsOverride = DisconnectGraceSeconds;
-        internal static float? DebugLeaseOverrideSeconds;
+        internal static float? DebugLeaseOverrideSeconds = null;
 
         public static int GetConfiguredAlertDurationSettingSeconds()
         {

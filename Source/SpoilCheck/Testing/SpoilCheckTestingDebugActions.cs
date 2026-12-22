@@ -54,6 +54,7 @@ namespace SpoilCheck.Testing
             Log.Message($"[SpoilCheck.Testing] Active={s.SessionActive}, Mode={s.RequestedMode}, Phase={s.EffectivePhase}, Ready={s.Ready}, AlertCount={s.AlertShownCountInSession}, Seq={s.SecretSequenceIndex}, Discoveries={s.DiscoveriesInCurrentSequence}, LeaseRem={s.LeaseRemainingSeconds:0.0}s, Reason={s.LastTransitionReason}");
         }
 
+#if SPOILCHECK_QA
         /// <summary>
         /// Triggers 30 fictional secret discoveries in the active SecretTesting sandbox (for live GABS QA
         /// after the real 5.0-second SPOILER ALERT completes in paused gameplay).
@@ -453,5 +454,6 @@ namespace SpoilCheck.Testing
                 AllowMissedOpportunityLetter = false
             });
         }
+#endif
     }
 }

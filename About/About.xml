@@ -3,6 +3,7 @@
   <name>Spoil Check</name>
   <author>Laurient</author>
   <packageId>Laurient.SpoilCheck</packageId>
+  <modVersion>1.1.2</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -18,15 +19,20 @@
     <li>brrainz.harmony</li>
     <li>Ludeon.RimWorld</li>
   </loadAfter>
-  <description>Spoil Check is an optional cross-mod discovery framework for RimWorld 1.7.
+  <description>Spoil Check is an optional cross-mod discovery framework for RimWorld 1.7 (API v1.2).
 
-It lets compatible mods expose hidden mechanics, rare exploits, and cross-mod interactions in-game while preserving the joy of natural discovery:
-- Three-tier progressive texts (enigmatic title, field guide hint, full explanation) with anti-spoiler confirmation gates
-- Universal Field Guide loot item (Core loot tables only, never crafted or sold) to unlock hints legitimately
-- Per-colony local profiles and one global profile with manual bidirectional copy and conflict preservation
-- Per-profile secret mod options that stay at their mod default during simulation until revealed
-- Real-time observation engine (works while paused, respects fog of war, zoom levels, inspection, and open menus) plus optional humorous missed-opportunity letters
-- First-discovery photography (960x540 + 320x180 thumbnail, Waylith shader-preserving capture) with a skippable Polaroid animation
+Note: Spoil Check is a framework for compatible mods — it does not automatically create secrets for mods that do not integrate it. Compatible mods continue working normally even if Spoil Check is not installed.
 
-Includes a versioned zero-reference API bridge (SpoilCheckBridge.cs), shared manifest generator, bilingual documentation (FR/EN), compilable minimal example, and standalone demo mods.</description>
+For players:
+- Natural discoveries with automatic 16:9 first-discovery photographs and a skippable Polaroid souvenir animation
+- Three-tier anti-spoiler progression (enigmatic title, field guide hint, full explanation) with explicit confirmation gates
+- Universal Field Guide loot item (Core loot tables only, configurable spawn rate, never crafted or sold) to unlock hints legitimately
+- Isolated per-colony local profiles and one global profile with manual bidirectional copy
+- Progressive unlocking of secret mod options (hidden options always stay at their mod defaults)
+- Real-time observation engine (works while paused) and optional humorous missed-opportunity letters
+
+For modders:
+- Zero-reference optional integration via PublicBridge/SpoilCheckBridge.cs (API v1.2, backwards compatible with v1.0/v1.1 bridges)
+- Optional GABS/RimBridgeServer companion (1.7/BridgeTools) with anti-spoiler automated testing modes
+- Bilingual documentation (EN/FR), MIT license</description>
 </ModMetaData>

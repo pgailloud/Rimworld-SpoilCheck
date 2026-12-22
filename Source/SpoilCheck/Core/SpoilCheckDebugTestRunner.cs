@@ -1,3 +1,4 @@
+#if SPOILCHECK_QA
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1294,3 +1295,4 @@ namespace SpoilCheck.QA
         }
     }
 }
+#endif

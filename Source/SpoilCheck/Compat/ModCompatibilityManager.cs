@@ -74,7 +74,7 @@ namespace SpoilCheck.Compat
     [StaticConstructorOnStartup]
     public static class ModCompatibilityManager
     {
-        public const string SpoilCheckModVersion = "1.1.0";
+        public const string SpoilCheckModVersion = "1.1.2";
 
         private static readonly Dictionary<string, ModIntegrationCompatEntry> entriesByKey =
             new Dictionary<string, ModIntegrationCompatEntry>(StringComparer.OrdinalIgnoreCase);
