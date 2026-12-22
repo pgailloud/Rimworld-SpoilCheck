@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>SpoilCheck.BridgeTools</AssemblyName>
+    <RootNamespace>SpoilCheck.BridgeTools</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Optimize>true</Optimize>
+    <DebugType>portable</DebugType>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <OutputPath>..\..\1.7\BridgeTools\</OutputPath>
+    <RimWorldDir Condition="'$(RimWorldDir)' == ''">F:\Jeux\Steam\steamapps\common\RimWorld</RimWorldDir>
+    <RimBridgeSdkPath Condition="'$(RimBridgeSdkPath)' == ''">F:\Jeux\Steam\steamapps\workshop\content\294100\3727949765\1.7\Assemblies\RimBridgeServer.Sdk.dll</RimBridgeSdkPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="SpoilCheck">
+      <HintPath>..\..\1.7\Assemblies\SpoilCheck.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="RimBridgeServer.Sdk">
+      <HintPath>$(RimBridgeSdkPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
