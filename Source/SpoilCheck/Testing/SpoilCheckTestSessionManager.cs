@@ -55,6 +55,8 @@ namespace SpoilCheck.Testing
         private static int secretSequenceIndex;
         private static int discoveriesInCurrentSequence;
         private static bool secretSequenceAlertCompleted;
+        private static bool alertSkippedForCurrentSequence;
+        private static float currentAlertDurationSeconds = DefaultAlertDurationSeconds;
         private static string lastTransitionReason = "startup";
 
         // Real-time clocks (independent of RimWorld pause & game speed)
@@ -78,11 +80,36 @@ namespace SpoilCheck.Testing
         private static FieldInfo rimBridgeServerField;
         private static PropertyInfo gabpSessionCountProp;
 
-        // QA-only deterministic hooks (defaults match production behavior)
-        internal static float AlertDurationSecondsOverride = DefaultAlertDurationSeconds;
+        // QA-only deterministic hooks (null = use user's SpoilCheckSettings preferences)
+        internal static float? AlertDurationSecondsOverride;
         internal static Func<int?> DebugSessionCountProviderOverride;
         internal static float DisconnectGraceSecondsOverride = DisconnectGraceSeconds;
         internal static float? DebugLeaseOverrideSeconds;
+
+        public static int GetConfiguredAlertDurationSettingSeconds()
+        {
+            int raw = SpoilCheckMod.Settings?.AutomatedTestingAlertDurationSeconds ?? 5;
+            return raw >= 10 ? 10 : 5;
+        }
+
+        public static bool GetUserSpoilerAlertPreferenceEnabled()
+        {
+            return SpoilCheckMod.Settings?.ShowAutomatedTestingSpoilerAlerts ?? true;
+        }
+
+        private static float ResolveEffectiveAlertDurationSecondsLocked()
+        {
+            if (AlertDurationSecondsOverride.HasValue)
+                return Mathf.Max(0.01f, AlertDurationSecondsOverride.Value);
+            return GetConfiguredAlertDurationSettingSeconds();
+        }
+
+        private static bool ResolveShouldShowAlertLocked(bool? showSpoilerAlertOverride)
+        {
+            if (showSpoilerAlertOverride.HasValue)
+                return showSpoilerAlertOverride.Value;
+            return GetUserSpoilerAlertPreferenceEnabled();
+        }
 
         static SpoilCheckTestSessionManager()
         {
@@ -196,12 +223,14 @@ namespace SpoilCheck.Testing
             string callerAgentName = null,
             SpoilCheckTestMode initialMode = SpoilCheckTestMode.TechnicalTesting,
             float leaseSeconds = DefaultLeaseSeconds,
-            bool resetIsolatedProfiles = true)
+            bool resetIsolatedProfiles = true,
+            bool? showSpoilerAlert = null)
         {
             if (initialMode == SpoilCheckTestMode.Normal)
                 return EndSession("begin_with_normal");
 
             bool cleanupNeeded = false;
+            bool enteredSecretImmediately = false;
             string oldPhotosFolder = null;
             List<Letter> lettersToPurge = null;
             TaskCompletionSource<SecretAlertWaitResult> cancelledTcs = null;
@@ -227,6 +256,8 @@ namespace SpoilCheck.Testing
                 secretSequenceIndex = 0;
                 discoveriesInCurrentSequence = 0;
                 secretSequenceAlertCompleted = false;
+                alertSkippedForCurrentSequence = false;
+                currentAlertDurationSeconds = ResolveEffectiveAlertDurationSecondsLocked();
                 leaseDurationSeconds = Mathf.Clamp(leaseSeconds, MinLeaseSeconds, MaxLeaseSeconds);
                 leaseStopwatch.Restart();
                 disconnectGraceStopwatch.Reset();
@@ -236,7 +267,19 @@ namespace SpoilCheck.Testing
 
                 if (initialMode == SpoilCheckTestMode.SecretTesting)
                 {
-                    StartSecretTestingAlertLocked(resetIsolatedProfiles: true, reason: "session_started_secret_testing");
+                    bool shouldShowAlert = ResolveShouldShowAlertLocked(showSpoilerAlert);
+                    if (shouldShowAlert)
+                    {
+                        StartSecretTestingAlertLocked(resetIsolatedProfiles: true, reason: "session_started_secret_testing");
+                    }
+                    else
+                    {
+                        StartSecretTestingImmediatelyLocked(
+                            reason: showSpoilerAlert.HasValue
+                                ? "session_started_secret_testing_alert_disabled_by_caller"
+                                : "session_started_secret_testing_alert_disabled_by_settings");
+                        enteredSecretImmediately = true;
+                    }
                 }
                 else
                 {
@@ -253,6 +296,12 @@ namespace SpoilCheck.Testing
             if (cleanupNeeded)
                 PerformSandboxCleanupOnMainThread(oldPhotosFolder, lettersToPurge);
 
+            if (enteredSecretImmediately)
+            {
+                ProfileManager.ResetViewedProfileToActive();
+                SecretOptionsEngine.NotifyEffectiveOptionsChanged();
+            }
+
             // Entering TechnicalTesting or PendingAlert immediately silences any active Polaroids/pending missed
             if (IsDiscoverySuppressed)
             {
@@ -268,15 +317,18 @@ namespace SpoilCheck.Testing
         public static TestSessionStatusSnapshot SetMode(
             SpoilCheckTestMode mode,
             bool resetIsolatedProfiles = false,
-            string reason = null)
+            string reason = null,
+            bool? showSpoilerAlert = null)
         {
             if (mode == SpoilCheckTestMode.Normal)
                 return EndSession(string.IsNullOrEmpty(reason) ? "set_mode_normal" : reason);
 
             bool leavingSecretSandbox = false;
+            bool enteredSecretImmediately = false;
             string oldPhotosFolder = null;
             List<Letter> lettersToPurge = null;
             TaskCompletionSource<SecretAlertWaitResult> cancelledTcs = null;
+            TaskCompletionSource<SecretAlertWaitResult> completedTcs = null;
             bool shouldResetIsolated = false;
 
             lock (sync)
@@ -291,6 +343,8 @@ namespace SpoilCheck.Testing
                     secretSequenceIndex = 0;
                     discoveriesInCurrentSequence = 0;
                     secretSequenceAlertCompleted = false;
+                    alertSkippedForCurrentSequence = false;
+                    currentAlertDurationSeconds = ResolveEffectiveAlertDurationSecondsLocked();
                     leaseDurationSeconds = DefaultLeaseSeconds;
                     int? liveClients = TryReadGabpSessionCount();
                     gabsConnectedAtSessionStart = liveClients.HasValue && liveClients.Value > 0;
@@ -314,8 +368,9 @@ namespace SpoilCheck.Testing
                         isolatedPhotosFolder = null;
                     }
 
-                    // Leaving SecretTesting ALWAYS rearms the 5s SPOILER ALERT for any future distinct sequence
+                    // Leaving SecretTesting ALWAYS rearms the SPOILER ALERT for any future distinct sequence
                     secretSequenceAlertCompleted = false;
+                    alertSkippedForCurrentSequence = false;
                     discoveriesInCurrentSequence = 0;
                     alertStopwatch.Reset();
                     requestedMode = SpoilCheckTestMode.TechnicalTesting;
@@ -338,13 +393,44 @@ namespace SpoilCheck.Testing
                     }
                     else if (effectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert)
                     {
-                        // Already counting down the 5s alert for this sequence; do not restart or duplicate it
-                        lastTransitionReason = string.IsNullOrEmpty(reason) ? "secret_testing_alert_in_progress" : reason;
+                        if (showSpoilerAlert.HasValue && !showSpoilerAlert.Value)
+                        {
+                            // Explicit override showSpoilerAlert=false during countdown -> start immediately with full sandbox!
+                            alertStopwatch.Stop();
+                            InitializeIsolatedSandboxLocked();
+                            effectivePhase = SpoilCheckTestPhase.SecretTestingActive;
+                            secretSequenceAlertCompleted = true;
+                            alertSkippedForCurrentSequence = true;
+                            lastTransitionReason = string.IsNullOrEmpty(reason) ? "secret_alert_skipped_by_caller" : reason;
+                            completedTcs = DetachPendingAlertTcsLocked();
+                            enteredSecretImmediately = true;
+                        }
+                        else
+                        {
+                            // Already counting down the alert for this sequence; do not restart or duplicate it
+                            lastTransitionReason = string.IsNullOrEmpty(reason) ? "secret_testing_alert_in_progress" : reason;
+                        }
                     }
                     else
                     {
-                        // Entering a NEW distinct SecretTesting sequence -> arm mandatory 5.0s SPOILER ALERT!
-                        StartSecretTestingAlertLocked(resetIsolatedProfiles: true, reason: string.IsNullOrEmpty(reason) ? "entered_secret_testing_sequence" : reason);
+                        // Entering a NEW distinct SecretTesting sequence: honor showSpoilerAlert override or user preference
+                        bool shouldShowAlert = ResolveShouldShowAlertLocked(showSpoilerAlert);
+                        if (shouldShowAlert)
+                        {
+                            StartSecretTestingAlertLocked(
+                                resetIsolatedProfiles: true,
+                                reason: string.IsNullOrEmpty(reason) ? "entered_secret_testing_sequence" : reason);
+                        }
+                        else
+                        {
+                            StartSecretTestingImmediatelyLocked(
+                                reason: !string.IsNullOrEmpty(reason)
+                                    ? reason
+                                    : (showSpoilerAlert.HasValue
+                                        ? "secret_testing_immediate_alert_disabled_by_caller"
+                                        : "secret_testing_immediate_alert_disabled_by_settings"));
+                            enteredSecretImmediately = true;
+                        }
                     }
                 }
             }
@@ -368,6 +454,23 @@ namespace SpoilCheck.Testing
                     ProfileManager.ResetViewedProfileToActive();
                     SecretOptionsEngine.NotifyEffectiveOptionsChanged();
                 }
+            }
+
+            if (enteredSecretImmediately)
+            {
+                ProfileManager.ResetViewedProfileToActive();
+                SecretOptionsEngine.NotifyEffectiveOptionsChanged();
+            }
+
+            if (completedTcs != null)
+            {
+                completedTcs.TrySetResult(new SecretAlertWaitResult
+                {
+                    Ready = true,
+                    CompletedNormally = true,
+                    Cancelled = false,
+                    Status = GetStatus()
+                });
             }
 
             if (IsDiscoverySuppressed)
@@ -417,6 +520,7 @@ namespace SpoilCheck.Testing
                 requestedMode = SpoilCheckTestMode.Normal;
                 effectivePhase = SpoilCheckTestPhase.Normal;
                 secretSequenceAlertCompleted = false;
+                alertSkippedForCurrentSequence = false;
                 discoveriesInCurrentSequence = 0;
                 alertStopwatch.Reset();
                 leaseStopwatch.Reset();
@@ -511,10 +615,10 @@ namespace SpoilCheck.Testing
                 if (!sessionActive)
                     return;
 
-                // 1. Check 5.0s real-time SPOILER ALERT completion (runs even when RimWorld is paused!)
+                // 1. Check real-time SPOILER ALERT completion (5s or 10s configured; runs even when RimWorld is paused!)
                 if (effectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert)
                 {
-                    float duration = Mathf.Max(0.1f, AlertDurationSecondsOverride);
+                    float duration = Mathf.Max(0.01f, currentAlertDurationSeconds);
                     if (alertStopwatch.Elapsed.TotalSeconds >= duration)
                     {
                         alertStopwatch.Stop();
@@ -653,6 +757,8 @@ namespace SpoilCheck.Testing
             alertShownCountInSession++;
             discoveriesInCurrentSequence = 0;
             secretSequenceAlertCompleted = false;
+            alertSkippedForCurrentSequence = false;
+            currentAlertDurationSeconds = ResolveEffectiveAlertDurationSecondsLocked();
             requestedMode = SpoilCheckTestMode.SecretTesting;
             effectivePhase = SpoilCheckTestPhase.SecretTestingPendingAlert;
             lastTransitionReason = reason;
@@ -666,6 +772,21 @@ namespace SpoilCheck.Testing
 
             pendingAlertTcs = new TaskCompletionSource<SecretAlertWaitResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             alertStopwatch.Restart();
+        }
+
+        private static void StartSecretTestingImmediatelyLocked(string reason)
+        {
+            secretSequenceIndex++;
+            discoveriesInCurrentSequence = 0;
+            secretSequenceAlertCompleted = true;
+            alertSkippedForCurrentSequence = true;
+            currentAlertDurationSeconds = ResolveEffectiveAlertDurationSecondsLocked();
+            requestedMode = SpoilCheckTestMode.SecretTesting;
+            InitializeIsolatedSandboxLocked();
+            effectivePhase = SpoilCheckTestPhase.SecretTestingActive;
+            alertStopwatch.Reset();
+            pendingAlertTcs = null;
+            lastTransitionReason = reason;
         }
 
         private static void InitializeIsolatedSandboxLocked()
@@ -755,7 +876,9 @@ namespace SpoilCheck.Testing
 
         private static TestSessionStatusSnapshot BuildStatusLocked()
         {
-            float alertDuration = Mathf.Max(0.1f, AlertDurationSecondsOverride);
+            float alertDuration = effectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert
+                ? Mathf.Max(0.01f, currentAlertDurationSeconds)
+                : ResolveEffectiveAlertDurationSecondsLocked();
             float alertRemaining = 0f;
             if (effectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert && alertStopwatch.IsRunning)
                 alertRemaining = Mathf.Max(0f, alertDuration - (float)alertStopwatch.Elapsed.TotalSeconds);
@@ -777,6 +900,9 @@ namespace SpoilCheck.Testing
                 AlertActive = effectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert,
                 AlertRemainingSeconds = alertRemaining,
                 AlertDurationSeconds = alertDuration,
+                ConfiguredAlertDurationSeconds = GetConfiguredAlertDurationSettingSeconds(),
+                UserAlertPreferenceEnabled = GetUserSpoilerAlertPreferenceEnabled(),
+                AlertSkippedForCurrentSequence = alertSkippedForCurrentSequence,
                 AlertShownCountInSession = alertShownCountInSession,
                 SecretSequenceIndex = secretSequenceIndex,
                 DiscoveriesInCurrentSequence = discoveriesInCurrentSequence,

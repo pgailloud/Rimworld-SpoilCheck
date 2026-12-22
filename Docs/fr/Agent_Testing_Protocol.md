@@ -20,20 +20,29 @@ Ce guide définit le protocole officiel permettant aux agents IA (**Gemini**, **
 |---|---|---|
 | **`Normal`** | Jeu habituel | Fonctionnement normal sur les profils réels (local + global). |
 | **`TechnicalTesting`** *(défaut des sessions automatisées)* | Tests techniques sans rapport avec les secrets (UI, perf, bugs, pathing, rendu…) | Désactive **entièrement** l'enregistrement des découvertes, les lettres (découverte, rencontre, occasion manquée), les animations Polaroid, les sons photo, les captures photo, la consommation de guides, les déblocages/modifications d'options secrètes, les mises à jour de progression et les logs DevMode de secrets. |
-| **`SecretTesting`** | Tests dédiés aux mécaniques de découverte | Affiche d'abord un avertissement **`SPOILER ALERT`** en jeu pendant **5,0 secondes réelles** (y compris en pause et au menu principal), bloque toute découverte tant que le décompte n'est pas terminé, puis exécute le pipeline complet dans un **bac à sable isolé** (profils éphémères en mémoire + dossier photos temporaire purgé automatiquement). |
+| **`SecretTesting`** | Tests dédiés aux mécaniques de découverte | Affiche d'abord un avertissement **`SPOILER ALERT`** en jeu (« *Des secrets vont être révélés. Détournez le regard !* ») pendant la durée configurée dans les options (**5 s** par défaut ou **10 s**, y compris en pause et au menu principal), sauf désactivation via les préférences utilisateur ou `showSpoilerAlert: false`, puis exécute le pipeline complet dans un **bac à sable isolé** (profils éphémères en mémoire + dossier photos temporaire purgé automatiquement). |
 
 ---
 
-## 3. Règle impérative d'attente (`ready: true`)
+## 3. Avertissement `SPOILER ALERT`, préférences utilisateur et règle `ready: true`
 
-Lors du passage en **`SecretTesting`** :
+### Préférences utilisateur (section « Tests automatisés » des options de Spoil Check)
+- **Afficher les avertissements anti-spoiler** : activé par défaut.
+- **Durée de l'avertissement** : **5 secondes** (défaut) ou **10 secondes** (masqué lorsque les avertissements sont désactivés).
 
-1. Spoil Check affiche un avertissement **`SPOILER ALERT`** plein écran dans RimWorld pendant **5,0 secondes temps réel** (indépendant de la pause et de la vitesse du jeu). Cet avertissement ne révèle **jamais** le nom du mod, le titre du secret ni son identifiant.
+### Comportement lors du passage en `SecretTesting`
+
+1. Lorsque l'avertissement est actif, Spoil Check affiche **`SPOILER ALERT`** (*« Des secrets vont être révélés. Détournez le regard ! »*) pendant la durée configurée (**5 s** ou **10 s** temps réel, indépendant de la pause et de la vitesse du jeu), avec compte à rebours, barre de progression et bouton *Revenir en mode Normal*. Il ne révèle **jamais** le nom du mod, le titre du secret ni son identifiant.
 2. Tant que le décompte est en cours (`effectivePhase == "SecretTestingPendingAlert"`, `ready == false`), Spoil Check bloque ses propres découvertes, lettres et Polaroids.
-3. **Obligation côté agent IA** : **l'agent DOIT attendre `ready: true` avant de déclencher toute action susceptible de révéler un secret à l'écran** (événement de mod, DebugAction visuelle, spawn d'entité secrète, dialogue, etc.). En effet, même si Spoil Check bloque ses propres notifications pendant les 5 s, il ne peut pas empêcher un mod tiers d'afficher ses propres effets visuels si l'agent les déclenche prématurément.
-4. **Par défaut (`waitForAlert: true`)**, `spoilcheck/begin_test_session(mode: "SecretTesting")` et `spoilcheck/set_test_mode(mode: "SecretTesting")` attendent de manière asynchrone la fin des 5,0 secondes réelles et retournent directement `ready: true`.
+3. **Obligation côté agent IA** : **l'agent DOIT attendre `ready: true` avant de déclencher toute action susceptible de révéler un secret à l'écran** (événement de mod, DebugAction visuelle, spawn d'entité secrète, dialogue, etc.). En effet, même si Spoil Check bloque ses propres notifications pendant le décompte, il ne peut pas empêcher un mod tiers d'afficher ses propres effets visuels si l'agent les déclenche prématurément.
+4. **Ne pas confondre `showSpoilerAlert` et `waitForAlert`** :
+   - **`showSpoilerAlert`** (`bool?`, optionnel) décide **si l'avertissement est affiché** :
+     - *Absent (`null`)* : respecte la préférence utilisateur (*Afficher les avertissements anti-spoiler*).
+     - *`false`* : démarre immédiatement `SecretTesting` (`ready: true`) tout en conservant **l'isolation complète** du bac à sable. **Les agents IA ne doivent jamais passer `showSpoilerAlert: false` d'eux-mêmes — uniquement à la demande explicite de l'auteur.**
+     - *`true`* : affiche l'avertissement pendant la durée configurée (`5 s` ou `10 s`), même si l'utilisateur l'avait désactivé dans ses options.
+   - **`waitForAlert`** (`bool`, défaut `true`) décide **si l'outil GABS attend de manière asynchrone** la fin d'un avertissement affiché avant de rendre la main (`ready: true`). Passer `false` uniquement si un harnais doit inspecter/capturer l'overlay pendant le décompte.
 5. Si l'alerte ou la session est annulée pendant l'attente (ex. changement de mode vers `TechnicalTesting`, `end_test_session`, clic humain sur *Revenir en mode Normal* ou annulation client), l'attente asynchrone se termine **immédiatement et proprement** avec `ready: false, alertWaitCancelled: true` (sans blocage ni exception non gérée).
-6. **Unicité par séquence continue** : l'avertissement de 5 s n'est affiché **qu'une seule fois** pour toute une séquence continue en `SecretTesting` (même pour 30+ découvertes enchaînées ; un appel redondant `set_test_mode("SecretTesting")` ne réaffiche pas l'alerte). En revanche, quitter `SecretTesting` (`→ TechnicalTesting`, `→ Normal` ou clôture de session) **réarme** automatiquement l'avertissement pour toute nouvelle séquence distincte.
+6. **Unicité par séquence continue** : l'avertissement n'est affiché **qu'une seule fois** pour toute une séquence continue en `SecretTesting` (même pour 30+ découvertes enchaînées ; un appel redondant `set_test_mode("SecretTesting")` ne réaffiche pas l'alerte). Quitter `SecretTesting` (`→ TechnicalTesting`, `→ Normal` ou clôture de session) **réarme** automatiquement l'avertissement pour toute nouvelle séquence distincte.
 
 ---
 
@@ -46,14 +55,16 @@ Démarre une session de test automatisée.
 - `agentName` (`string`, optionnel) : nom de l'agent (`"Gemini"`, `"ClaudeCode"`, `"Codex"`…).
 - `mode` (`string`, défaut `"TechnicalTesting"`) : `"TechnicalTesting"` ou `"SecretTesting"`.
 - `leaseSeconds` (`int`, défaut `900`, bornes `30..7200`) : durée du bail d'inactivité avant retour automatique en `Normal`.
-- `waitForAlert` (`bool`, défaut `true`) : si `mode == "SecretTesting"`, attend la fin des 5,0 s avant de rendre la main (`ready: true`). Passer `false` uniquement si l'agent doit inspecter/capturer l'overlay pendant le décompte — **ne jamais lancer d'action révélatrice avant `ready: true`**.
+- `waitForAlert` (`bool`, défaut `true`) : si un avertissement est affiché pour `SecretTesting`, attend la fin du décompte avant de rendre la main (`ready: true`). Distinct de `showSpoilerAlert` ; passer `false` uniquement pour inspecter l'overlay pendant le décompte — **ne jamais lancer d'action révélatrice avant `ready: true`**.
 - `resetIsolatedProfiles` (`bool`, défaut `true`) : crée des profils isolés vierges.
+- `showSpoilerAlert` (`bool?`, optionnel, défaut omis/`null`) : omis = respecte les préférences utilisateur ; `false` = démarre immédiatement `SecretTesting` dans le bac à sable isolé *(uniquement sur demande explicite de l'auteur)* ; `true` = force l'affichage de l'avertissement pendant la durée configurée (`5 s` ou `10 s`).
 
 ### `spoilcheck/set_test_mode`
 Change le mode de la session en cours.
 - `mode` (`string`, requis) : `"Normal"`, `"TechnicalTesting"` ou `"SecretTesting"`.
-- `waitForAlert` (`bool`, défaut `true`) : attend la fin des 5,0 s lors d'une nouvelle séquence `SecretTesting`.
+- `waitForAlert` (`bool`, défaut `true`) : attend la fin du décompte lorsqu'un avertissement est affiché. Distinct de `showSpoilerAlert`.
 - `resetIsolatedProfiles` (`bool`, défaut `false`) : remet à zéro les profils isolés si déjà en `SecretTesting`.
+- `showSpoilerAlert` (`bool?`, optionnel, défaut omis/`null`) : omis = respecte les préférences utilisateur ; `false` = démarrage immédiat isolé *(uniquement sur demande explicite de l'auteur)* ; `true` = force l'avertissement pour la durée configurée (`5 s` ou `10 s`).
 
 ### `spoilcheck/heartbeat_test_session`
 Renouvelle le bail d'inactivité pendant une campagne longue.
@@ -66,7 +77,7 @@ Clôture proprement la session, purge le bac à sable (profils éphémères, dos
 ### `spoilcheck/get_test_session_status`
 Lecture seule de l'état courant (strictement non révélateur : aucun nom de mod sensible, aucun titre ni identifiant de secret).
 
-Champs de réponse communs : `success`, `ready`, `waitedForAlert`, `alertWaitCancelled`, `alertCancelReason`, `sessionActive`, `sessionId`, `agentName`, `mode`, `effectivePhase`, `alertActive`, `alertRemainingSeconds`, `alertDurationSeconds`, `alertShownCountInSession`, `secretSequenceIndex`, `discoveriesInCurrentSequence`, `leaseRemainingSeconds`, `gabsConnectionObserved`, `isolatedSandboxActive`, `lastTransitionReason`.
+Champs de réponse communs : `success`, `ready`, `waitedForAlert`, `alertWaitCancelled`, `alertCancelReason`, `sessionActive`, `sessionId`, `agentName`, `mode`, `effectivePhase`, `alertActive`, `alertRemainingSeconds`, `alertDurationSeconds`, `configuredAlertDurationSeconds`, `userAlertPreferenceEnabled`, `alertSkipped`, `alertShownCountInSession`, `secretSequenceIndex`, `discoveriesInCurrentSequence`, `leaseRemainingSeconds`, `gabsConnectionObserved`, `isolatedSandboxActive`, `lastTransitionReason`.
 
 ### Secours sans compagnon (`DebugActions`)
 Si le compagnon n'est pas chargé, les actions `SpoilCheck Testing` restent disponibles dans le menu Debug (`Begin TechnicalTesting Session`, `Switch to SecretTesting (5s SPOILER ALERT)`, `End Test Session (Return to Normal)`, `Log Test Session Status`).

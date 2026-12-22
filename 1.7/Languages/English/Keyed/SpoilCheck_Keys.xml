@@ -167,8 +167,13 @@
   <SpoilCheck_Compat_Action_ContactAuthor>Contact the mod author to update its Spoil Check integration.</SpoilCheck_Compat_Action_ContactAuthor>
 
   <!-- Anti-Spoiler Automated Testing Mode (GABS / AI Agents) -->
+  <SpoilCheck_Settings_SectionAutomatedTesting>Automated Testing</SpoilCheck_Settings_SectionAutomatedTesting>
+  <SpoilCheck_Settings_ShowSpoilerAlerts>Show anti-spoiler warnings</SpoilCheck_Settings_ShowSpoilerAlerts>
+  <SpoilCheck_Settings_AlertDuration>Warning duration:</SpoilCheck_Settings_AlertDuration>
+  <SpoilCheck_Settings_AlertDuration_5s>5 seconds</SpoilCheck_Settings_AlertDuration_5s>
+  <SpoilCheck_Settings_AlertDuration_10s>10 seconds</SpoilCheck_Settings_AlertDuration_10s>
   <SpoilCheck_Testing_SpoilerAlertTitle>SPOILER ALERT</SpoilCheck_Testing_SpoilerAlertTitle>
-  <SpoilCheck_Testing_SpoilerAlertBody>Automated secret discovery tests are about to start in an isolated sandbox.\nLook away now if you want to preserve surprises. No mod, title, or secret ID is displayed here.</SpoilCheck_Testing_SpoilerAlertBody>
+  <SpoilCheck_Testing_SpoilerAlertBody>Secrets are about to be revealed. Look away now!</SpoilCheck_Testing_SpoilerAlertBody>
   <SpoilCheck_Testing_SpoilerAlertCountdown>Starting in {0} s...</SpoilCheck_Testing_SpoilerAlertCountdown>
   <SpoilCheck_Testing_ReturnNormal>Return to Normal</SpoilCheck_Testing_ReturnNormal>
   <SpoilCheck_Testing_ReturnNormalShort>Normal</SpoilCheck_Testing_ReturnNormalShort>

@@ -83,15 +83,15 @@ namespace SpoilCheck.Testing
                 Text.WordWrap = false;
                 Widgets.Label(headerRect, TranslateOrFallback("SpoilCheck_Testing_SpoilerAlertTitle", "SPOILER ALERT"));
 
-                // Non-revealing explanatory body
-                Text.Font = GameFont.Small;
-                Text.Anchor = TextAnchor.UpperCenter;
+                // Simplified, punchy non-revealing warning body
+                Text.Font = GameFont.Medium;
+                Text.Anchor = TextAnchor.MiddleCenter;
                 Text.WordWrap = true;
-                Rect bodyRect = new Rect(cardRect.x + 24f, headerRect.yMax + 16f, cardRect.width - 48f, 68f);
-                GUI.color = new Color(0.95f, 0.92f, 0.88f, 1f);
+                Rect bodyRect = new Rect(cardRect.x + 24f, headerRect.yMax + 14f, cardRect.width - 48f, 64f);
+                GUI.color = new Color(0.98f, 0.95f, 0.90f, 1f);
                 Widgets.Label(bodyRect, TranslateOrFallback(
                     "SpoilCheck_Testing_SpoilerAlertBody",
-                    "Automated secret discovery tests are about to start in an isolated sandbox.\nLook away now if you want to preserve surprises. No mod, title, or secret ID is displayed here."));
+                    "Secrets are about to be revealed. Look away now!"));
 
                 // Countdown text
                 Text.Font = GameFont.Small;

@@ -36,6 +36,10 @@ namespace SpoilCheck
         // Universal Guide loot frequency (0%..500%, default 100%)
         public float UniversalGuideLootFrequencyPercent = 100f;
 
+        // Automated testing anti-spoiler settings (GABS / AI agents)
+        public bool ShowAutomatedTestingSpoilerAlerts = true;
+        public int AutomatedTestingAlertDurationSeconds = 5; // 5 or 10 seconds
+
         // Cross-session memory of already-shown compatibility warnings (keyed by mod + version pair)
         public List<string> DismissedCompatWarningKeys = new List<string>();
 
@@ -58,6 +62,9 @@ namespace SpoilCheck
             Scribe_Values.Look(ref MissedPerSecretCooldownDays, "missedPerSecretCooldownDays", 5f);
             Scribe_Values.Look(ref UniversalGuideLootFrequencyPercent, "universalGuideLootFrequencyPercent", 100f);
             UniversalGuideLootFrequencyPercent = Mathf.Clamp(UniversalGuideLootFrequencyPercent, 0f, 500f);
+            Scribe_Values.Look(ref ShowAutomatedTestingSpoilerAlerts, "showAutomatedTestingSpoilerAlerts", true);
+            Scribe_Values.Look(ref AutomatedTestingAlertDurationSeconds, "automatedTestingAlertDurationSeconds", 5);
+            AutomatedTestingAlertDurationSeconds = AutomatedTestingAlertDurationSeconds >= 10 ? 10 : 5;
             Scribe_Collections.Look(ref DismissedCompatWarningKeys, "dismissedCompatWarningKeys", LookMode.Value);
             DismissedCompatWarningKeys ??= new List<string>();
         }
@@ -181,7 +188,37 @@ namespace SpoilCheck
 
             listing.Gap(12f);
 
-            // Section 4: Third-Party Mod Compatibility Diagnostics
+            // Section 4: Automated Testing (GABS / AI Agents)
+            listing.Label("SpoilCheck_Settings_SectionAutomatedTesting".Translate().Resolve());
+            listing.GapLine(4f);
+            listing.CheckboxLabeled(
+                "SpoilCheck_Settings_ShowSpoilerAlerts".Translate().Resolve(),
+                ref Settings.ShowAutomatedTestingSpoilerAlerts);
+
+            if (Settings.ShowAutomatedTestingSpoilerAlerts)
+            {
+                Rect durRow = listing.GetRect(28f);
+                float labelW = Mathf.Max(220f, durRow.width * 0.52f);
+                Rect labelRect = new Rect(durRow.x, durRow.y, labelW, durRow.height);
+                Rect btn5Rect = new Rect(labelRect.xMax + 8f, durRow.y, 96f, durRow.height);
+                Rect btn10Rect = new Rect(btn5Rect.xMax + 8f, durRow.y, 104f, durRow.height);
+
+                var prevAnchor = Text.Anchor;
+                Text.Anchor = TextAnchor.MiddleLeft;
+                Widgets.Label(labelRect, "SpoilCheck_Settings_AlertDuration".Translate().Resolve());
+                Text.Anchor = prevAnchor;
+
+                bool isFive = Settings.AutomatedTestingAlertDurationSeconds != 10;
+                if (Widgets.RadioButtonLabeled(btn5Rect, "SpoilCheck_Settings_AlertDuration_5s".Translate().Resolve(), isFive))
+                    Settings.AutomatedTestingAlertDurationSeconds = 5;
+                if (Widgets.RadioButtonLabeled(btn10Rect, "SpoilCheck_Settings_AlertDuration_10s".Translate().Resolve(), !isFive))
+                    Settings.AutomatedTestingAlertDurationSeconds = 10;
+                listing.Gap(listing.verticalSpacing);
+            }
+
+            listing.Gap(12f);
+
+            // Section 5: Third-Party Mod Compatibility Diagnostics
             listing.Label("SpoilCheck_Settings_SectionCompat".Translate().Resolve());
             listing.GapLine(4f);
             var compatEntries = ModCompatibilityManager.GetAllEntriesSorted();

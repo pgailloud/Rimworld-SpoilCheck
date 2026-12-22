@@ -168,9 +168,17 @@ namespace SpoilCheck.Testing
                 realGlobal.RemoveRecordForQA(sid);
             }
 
-            float origAlertDur = SpoilCheckTestSessionManager.AlertDurationSecondsOverride;
+            float? origAlertDur = SpoilCheckTestSessionManager.AlertDurationSecondsOverride;
             float origGrace = SpoilCheckTestSessionManager.DisconnectGraceSecondsOverride;
             var origProvider = SpoilCheckTestSessionManager.DebugSessionCountProviderOverride;
+            bool origUserAlertPref = SpoilCheckMod.Settings?.ShowAutomatedTestingSpoilerAlerts ?? true;
+            int origUserAlertDur = SpoilCheckMod.Settings?.AutomatedTestingAlertDurationSeconds ?? 5;
+
+            if (SpoilCheckMod.Settings != null)
+            {
+                SpoilCheckMod.Settings.ShowAutomatedTestingSpoilerAlerts = true;
+                SpoilCheckMod.Settings.AutomatedTestingAlertDurationSeconds = 5;
+            }
 
             try
             {
@@ -345,11 +353,74 @@ namespace SpoilCheck.Testing
                 Check(!sAfterTtl.SessionActive && sAfterTtl.EffectivePhase == SpoilCheckTestPhase.Normal &&
                       sAfterTtl.LastTransitionReason == "lease_expired",
                     $"T15-13: Inactivity lease TTL expiration restores Normal even if GABS stays connected (reason={sAfterTtl.LastTransitionReason})");
+
+                // --- 6. User preferences (5s / 10s / disabled) & GABS showSpoilerAlert override ---
+                SpoilCheckTestSessionManager.DebugLeaseOverrideSeconds = null;
+                SpoilCheckTestSessionManager.DebugSessionCountProviderOverride = origProvider;
+                SpoilCheckTestSessionManager.AlertDurationSecondsOverride = null; // Use real user settings!
+
+                // T15-14: Configured 10s user setting honored when showSpoilerAlert is omitted
+                if (SpoilCheckMod.Settings != null)
+                {
+                    SpoilCheckMod.Settings.ShowAutomatedTestingSpoilerAlerts = true;
+                    SpoilCheckMod.Settings.AutomatedTestingAlertDurationSeconds = 10;
+                }
+                var s10 = SpoilCheckTestSessionManager.BeginSession("QA-10s", SpoilCheckTestMode.SecretTesting);
+                Check(s10.EffectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert && !s10.Ready &&
+                      Mathf.Abs(s10.AlertDurationSeconds - 10f) < 0.01f && s10.AlertRemainingSeconds > 9.0f &&
+                      s10.ConfiguredAlertDurationSeconds == 10,
+                    $"T15-14: User setting 10s arms 10.0s SPOILER ALERT when showSpoilerAlert is omitted (dur={s10.AlertDurationSeconds:0.0}s, rem={s10.AlertRemainingSeconds:0.0}s)");
+                SpoilCheckTestSessionManager.EndSession("qa_10s_done");
+
+                // T15-15: User preference disabled + showSpoilerAlert omitted -> immediate SecretTestingActive with FULL isolation
+                if (SpoilCheckMod.Settings != null)
+                {
+                    SpoilCheckMod.Settings.ShowAutomatedTestingSpoilerAlerts = false;
+                    SpoilCheckMod.Settings.AutomatedTestingAlertDurationSeconds = 10;
+                }
+                var sPrefOff = SpoilCheckTestSessionManager.BeginSession("QA-PrefOff", SpoilCheckTestMode.SecretTesting);
+                bool discPrefOff = ObservationManager.NotifyInstant("qa.testing.batch_00", new OpportunityContext { Map = map, FocusCell = cell });
+                SpoilCheckTestSessionManager.EndSession("qa_pref_off_done");
+                Check(sPrefOff.EffectivePhase == SpoilCheckTestPhase.SecretTestingActive && sPrefOff.Ready &&
+                      !sPrefOff.AlertActive && sPrefOff.AlertShownCountInSession == 0 && sPrefOff.AlertSkippedForCurrentSequence &&
+                      sPrefOff.IsolatedSandboxActive && discPrefOff &&
+                      realLocal.GetDisplayState("qa.testing.batch_00") == SecretDisplayState.Hidden,
+                    "T15-15: User preference disabled + omitted showSpoilerAlert starts SecretTesting immediately with full sandbox isolation");
+
+                // T15-16: Explicit showSpoilerAlert=true overrides disabled user preference and uses configured duration (10s)
+                var sForceOn = SpoilCheckTestSessionManager.BeginSession("QA-ForceOn", SpoilCheckTestMode.SecretTesting, showSpoilerAlert: true);
+                Check(sForceOn.EffectivePhase == SpoilCheckTestPhase.SecretTestingPendingAlert && !sForceOn.Ready &&
+                      sForceOn.AlertActive && sForceOn.AlertShownCountInSession == 1 && !sForceOn.AlertSkippedForCurrentSequence &&
+                      Mathf.Abs(sForceOn.AlertDurationSeconds - 10f) < 0.01f,
+                    $"T15-16: Explicit showSpoilerAlert=true overrides disabled user preference for configured duration ({sForceOn.AlertDurationSeconds:0.0}s)");
+                SpoilCheckTestSessionManager.EndSession("qa_force_on_done");
+
+                // T15-17: Explicit showSpoilerAlert=false overrides enabled user preference -> immediate SecretTestingActive + full isolation
+                if (SpoilCheckMod.Settings != null)
+                {
+                    SpoilCheckMod.Settings.ShowAutomatedTestingSpoilerAlerts = true;
+                    SpoilCheckMod.Settings.AutomatedTestingAlertDurationSeconds = 5;
+                }
+                var sForceOff = SpoilCheckTestSessionManager.BeginSession("QA-ForceOff", SpoilCheckTestMode.SecretTesting, showSpoilerAlert: false);
+                bool discForceOff = ObservationManager.NotifyInstant("qa.testing.batch_01", new OpportunityContext { Map = map, FocusCell = cell });
+                // Calling SetMode(SecretTesting, showSpoilerAlert: true) mid-sequence MUST NOT repeat alert in same continuous sequence
+                var sMidSeq = SpoilCheckTestSessionManager.SetMode(SpoilCheckTestMode.SecretTesting, showSpoilerAlert: true);
+                SpoilCheckTestSessionManager.EndSession("qa_force_off_done");
+                Check(sForceOff.EffectivePhase == SpoilCheckTestPhase.SecretTestingActive && sForceOff.Ready &&
+                      !sForceOff.AlertActive && sForceOff.AlertShownCountInSession == 0 && sForceOff.IsolatedSandboxActive &&
+                      discForceOff && sMidSeq.EffectivePhase == SpoilCheckTestPhase.SecretTestingActive &&
+                      sMidSeq.AlertShownCountInSession == 0 &&
+                      realLocal.GetDisplayState("qa.testing.batch_01") == SecretDisplayState.Hidden,
+                    "T15-17: Explicit showSpoilerAlert=false starts immediately with full sandbox isolation & no mid-sequence alert");
             }
             finally
             {
                 if (SpoilCheckMod.Settings != null)
+                {
                     SpoilCheckMod.Settings.EnablePhotoCapture = prevPhotoCapture;
+                    SpoilCheckMod.Settings.ShowAutomatedTestingSpoilerAlerts = origUserAlertPref;
+                    SpoilCheckMod.Settings.AutomatedTestingAlertDurationSeconds = origUserAlertDur;
+                }
                 SpoilCheckTestSessionManager.AlertDurationSecondsOverride = origAlertDur;
                 SpoilCheckTestSessionManager.DisconnectGraceSecondsOverride = origGrace;
                 SpoilCheckTestSessionManager.DebugSessionCountProviderOverride = origProvider;

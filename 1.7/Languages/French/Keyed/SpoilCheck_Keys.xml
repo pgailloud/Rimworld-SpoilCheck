@@ -167,8 +167,13 @@
   <SpoilCheck_Compat_Action_ContactAuthor>Contacter l'auteur du mod pour mettre à jour son intégration Spoil Check.</SpoilCheck_Compat_Action_ContactAuthor>
 
   <!-- Mode de test anti-spoiler (GABS / Agents IA) -->
+  <SpoilCheck_Settings_SectionAutomatedTesting>Tests automatisés</SpoilCheck_Settings_SectionAutomatedTesting>
+  <SpoilCheck_Settings_ShowSpoilerAlerts>Afficher les avertissements anti-spoiler</SpoilCheck_Settings_ShowSpoilerAlerts>
+  <SpoilCheck_Settings_AlertDuration>Durée de l'avertissement :</SpoilCheck_Settings_AlertDuration>
+  <SpoilCheck_Settings_AlertDuration_5s>5 secondes</SpoilCheck_Settings_AlertDuration_5s>
+  <SpoilCheck_Settings_AlertDuration_10s>10 secondes</SpoilCheck_Settings_AlertDuration_10s>
   <SpoilCheck_Testing_SpoilerAlertTitle>SPOILER ALERT</SpoilCheck_Testing_SpoilerAlertTitle>
-  <SpoilCheck_Testing_SpoilerAlertBody>Des tests automatisés de découvertes secrètes vont démarrer dans un environnement isolé.\nDétournez le regard maintenant pour préserver vos surprises. Aucun mod, titre ni identifiant n'est affiché.</SpoilCheck_Testing_SpoilerAlertBody>
+  <SpoilCheck_Testing_SpoilerAlertBody>Des secrets vont être révélés. Détournez le regard !</SpoilCheck_Testing_SpoilerAlertBody>
   <SpoilCheck_Testing_SpoilerAlertCountdown>Démarrage dans {0} s...</SpoilCheck_Testing_SpoilerAlertCountdown>
   <SpoilCheck_Testing_ReturnNormal>Revenir en mode Normal</SpoilCheck_Testing_ReturnNormal>
   <SpoilCheck_Testing_ReturnNormalShort>Normal</SpoilCheck_Testing_ReturnNormalShort>

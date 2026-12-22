@@ -58,6 +58,9 @@ namespace SpoilCheck.Testing
         public bool AlertActive;
         public float AlertRemainingSeconds;
         public float AlertDurationSeconds;
+        public int ConfiguredAlertDurationSeconds;
+        public bool UserAlertPreferenceEnabled;
+        public bool AlertSkippedForCurrentSequence;
         public int AlertShownCountInSession;
         public int SecretSequenceIndex;
         public int DiscoveriesInCurrentSequence;
