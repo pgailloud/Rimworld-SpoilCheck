@@ -727,7 +727,7 @@ namespace SpoilCheck.Testing
 
         public static void PurgePersistedTestLettersFromLetterStack()
         {
-            var stack = Find.LetterStack;
+            var stack = Current.Game != null ? Find.LetterStack : null;
             if (stack == null)
                 return;
 
@@ -847,7 +847,7 @@ namespace SpoilCheck.Testing
             WaylithPhotoCapture.CloseManualViewfinder();
 
             // 2. Remove any Spoil Check letters created during the SecretTesting session
-            var stack = Find.LetterStack;
+            var stack = Current.Game != null ? Find.LetterStack : null;
             if (stack != null && lettersToPurge != null)
             {
                 for (int i = 0; i < lettersToPurge.Count; i++)
