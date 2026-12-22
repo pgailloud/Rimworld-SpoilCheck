@@ -1,11 +1,28 @@
-# Rapport de tests — Spoil Check V1.1.1 (`TEST_RESULTS.md`)
+# Rapport de tests — Spoil Check V1.1.2 (`TEST_RESULTS.md`)
 
 **Environnement vérifié :**
 - RimWorld `1.7.5041 rev1065` (moteur **Waylith / Vulkan**, runtime `.NET 10.0`)
-- Identifiant du mod : **`Laurient.SpoilCheck`** (API / ABI publique **v1.2**, rétrocompatible v1.0 et v1.1 + compagnon facultatif `1.7/BridgeTools/SpoilCheck.BridgeTools.dll`)
+- Identifiant du mod : **`Laurient.SpoilCheck`** — Version **`V1.1.2`** (API / ABI publique **v1.2**, rétrocompatible v1.0 et v1.1 + compagnon facultatif `1.7/BridgeTools/SpoilCheck.BridgeTools.dll`)
 - Dépendances : `Ludeon.RimWorld` (Core) + `brrainz.harmony` (aucun DLC requis ; GABS / `RimBridgeServer` strictement facultatifs)
-- Automation & inspection : **GABS** (profil isolé `spoilcheck-test` avec `-savedatafolder=F:\Jeux\rimMods\SpoilCheck\.testdata`) + **RimBridgeServer** (`brrainz.rimbridgeserver` `2.8.0` / SDK `2.0.0.0`)
-- Mods testés : `Laurient.SpoilCheck`, `SpoilCheck.BridgeTools`, `SpoilCheckDemoAlpha`, `SpoilCheckDemoBeta`, `SpoilCheckDemoSynergy`, `MinimalIntegration`, ainsi que `Tests/PublicBridgeDocConformance` (T9) et `BlackBoxMod`. Aucun GeMiniMod existant n'a été modifié.
+- Automation & inspection : **GABS** (profil isolé `spoilcheck-test` avec `-savedatafolder=<repo>\.testdata`) + **RimBridgeServer** (`brrainz.rimbridgeserver` `2.8.0` / SDK `2.0.0.0`)
+- Mods testés : paquet distribuable extrait **`dist/SpoilCheck-1.1.2.zip`**, `SpoilCheckDemoAlpha`, `SpoilCheckDemoBeta`, `SpoilCheckDemoSynergy`, `MinimalIntegration`, ainsi que `Tests/PublicBridgeDocConformance` (T9) et `BlackBoxMod`. Aucun GeMiniMod existant n'a été modifié. Aucun processus RimWorld n'a été tué ; 0 plantage constaté.
+
+---
+
+## 00. Campagne V1.1.2 — Validation finale sur le paquet distribuable réel (`dist/SpoilCheck-1.1.2.zip`)
+
+Tous les tests ci-dessous ont été exécutés directement sur l'archive distribuable extraite (`dist/SpoilCheck-1.1.2.zip` → 61 fichiers, `1 315,3 Ko`, build `Release` **sans** `SPOILCHECK_QA`) :
+
+| ID | Scénario V1.1.2 | Statut | Preuve / Observation vérifiée |
+|---|---|---|---|
+| **R1 — Audit paquet** | Hygiène du paquet distribuable (`Tools/BuildReleasePackage.ps1`) & compilation isolée | **PASS** | 61 fichiers empaquetés (`dist/SpoilCheck-1.1.2.zip`, `1 315,3 Ko`). Exclusions vérifiées : `DemoMods/`, `Examples/`, `Tests/`, `Tools/`, `.testdata/`, `.git/`, `bin/`, `obj/`, `*.pdb`, `RimBridgeServer.Sdk.dll`, `SpoilCheckDebugTestRunner.cs`, `TEST_RESULTS.md`. `0` chemin machine local (`F:\`, `C:\Users\`), `0` symbole QA dans `1.7/Assemblies/SpoilCheck.dll`, `0` lien Markdown relatif cassé. Compilation isolée de `dist/SpoilCheck/Source/SpoilCheck/SpoilCheck.csproj` : `0 avertissement, 0 erreur`. |
+| **R2 — Sans GABS** | Démarrage autonome **sans GABS / RimBridgeServer** et **sans aucun mod compatible** | **PASS** | Profil isolé (`brrainz.harmony`, `ludeon.rimworld`, `laurient.spoilcheck` extrait du ZIP). `Player.log` (`2026-12-22 19:29:40`, `82 308 o`) : `[SpoilCheck] Initialized API v1.2 for RimWorld 1.7 / Waylith.`, **0 erreur, 0 avertissement**. `GlobalProfile.xml`, dossier `Photos/` et cache de textures créés proprement. Fermeture propre par `CloseMainWindow()`. |
+| **R3 — Isolé + GABS** | Installation isolée sans mod compatible, réglages par défaut, exclusion QA et compagnon GABS `Release` | **PASS** | Les 5 outils `spoilcheck/*` du compagnon `SpoilCheck.BridgeTools.dll` sont enregistrés et fonctionnels avec le binaire `Release` final (`begin_test_session` → `TechnicalTesting`, `gabsConnectionObserved: true` ; `end_test_session` sur écran titre `Entry` et en jeu → `Normal` après correctif `Current.Game != null ? Find.LetterStack : null`). `0` action `SpoilCheck QA` présente. Les 17 réglages par défaut vérifiés (`GuideLootFrequency=100%`, `ShowAutomatedTestingSpoilerAlerts=true`, `AlertDuration=5s`, `EnablePhotoCapture=true`, `MissedSnarkLevel=Mysterious`). Onglet principal ouvert par défaut sur **`Discovered`** (`Discovered: 0`, message neutre *« No compatible mods detected »*, aucune catégorie vide). |
+| **R4 — Anti-spoiler défaut** | Filtre *Découverts* par défaut avec 3 mods compatibles (7 secrets cachés) | **PASS** | Avant toute découverte, l'onglet principal s'ouvre sur **`Discovered`**, affiche uniquement `Discovered: 0` (sans `/7`), masque `Interactions` et les 3 mods vides, et affiche un message neutre non révélateur. |
+| **R5 — Persistance réelle** | Partie neuve, découverte naturelle (mode **Normal**), Polaroids et persistance après sauvegarde + redémarrage complet | **PASS** | Sur profil/sauvegarde dédiés (`ReleaseV112_PersistTest.rws`) avec mods de démo installés séparément : 3 découvertes naturelles fictives (`demo.alpha.glowing_cap`, `demo.alpha.spore_burst`, `demo.synergy.luminescent_rust`) avec 3 Polaroids Waylith `960×540` + vignettes `320×180` sur disque. Après arrêt complet de RimWorld, passage en `devMode=False`, relance et rechargement de `ReleaseV112_PersistTest.rws` : les 3 découvertes, dates (`2nd of Aprimay, 5500`) et Polaroids sont intégralement restaurés (`0` erreur Spoil Check). |
+| **R6 — Isolation profils** | Isolation Profil local vs Profil global | **PASS** | Après 3 découvertes enregistrées en mode Normal dans la colonie locale, `.testdata/SpoilCheck/GlobalProfile.xml` conserve `<records />` et `<optionValues />` strictement vides. |
+| **R7 — Anciens bridges & T9** | Compatibilité bridges v1.0 / v1.1 / v1.2 et conformité compile-time | **PASS** | Exécuté contre le binaire `Release` extrait : `V1.1-CROSS-ABI RESULT: ALL PASS (10/10)` + sonde `Major=2` & `SC-06` `PASS` ; `Tests/PublicBridgeDocConformance` (`TreatWarningsAsErrors=true`) compile avec `0 avertissement, 0 erreur`. |
+| **R8 — Identité & Captures** | `About/Preview.png`, `About/ModIcon.png` et 6 captures promotionnelles propres (DevMode OFF) | **PASS** | `About/Preview.png` (`1024×576`, `923,8 Ko < 1 Mo`), `About/ModIcon.png` (`128×128` RGBA, `20,6 Ko`), 6 captures promotionnelles dans `Docs/promo_1.1.2/01..06_*.png` réalisées en jeu sans DevMode uniquement avec des secrets fictifs. |
 
 ---
 
