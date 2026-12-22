@@ -27,9 +27,11 @@ namespace SpoilCheck.UI
         private string selectedModOrCollection = InteractionsCollectionKey;
         private string selectedSecretId;
         private string searchQuery = string.Empty;
-        private SecretDisplayState? stateFilter;
+        private SecretDisplayState? stateFilter = SecretDisplayState.Discovered;
         private SecretCategory? categoryFilter;
         private SecretSortMode sortMode = SecretSortMode.Title;
+
+        private bool HideUndiscoveredCounts => stateFilter.HasValue && stateFilter.Value != SecretDisplayState.Hidden;
 
         private Vector2 leftScroll;
         private Vector2 centerScroll;
@@ -57,6 +59,31 @@ namespace SpoilCheck.UI
             var def = SecretRegistry.TryGetSecret(secretId);
             if (def == null)
                 return;
+
+            // If viewing Global while an active colony discovered/encountered this secret, switch view to Local
+            if (ProfileManager.HasLocalGame && ProfileManager.LocalProfile != null &&
+                ProfileManager.ViewedProfile != null && ProfileManager.ViewedProfile.IsGlobal &&
+                ProfileManager.ViewedProfile.GetDisplayState(secretId) == SecretDisplayState.Hidden &&
+                ProfileManager.LocalProfile.GetDisplayState(secretId) != SecretDisplayState.Hidden)
+            {
+                ProfileManager.ViewedProfile = ProfileManager.LocalProfile;
+            }
+
+            var viewed = ProfileManager.ViewedProfile ?? ProfileManager.LocalProfile ?? ProfileManager.GlobalProfile;
+            var targetState = viewed?.GetDisplayState(secretId) ?? SecretDisplayState.Hidden;
+
+            // Never switch automatically to "All states" or "Hidden" (which could reveal other hidden secrets):
+            // switch strictly to the targeted secret's own non-hidden state filter.
+            if (targetState != SecretDisplayState.Hidden && stateFilter.HasValue && stateFilter.Value != targetState)
+            {
+                stateFilter = targetState;
+            }
+
+            searchQuery = string.Empty;
+            if (categoryFilter.HasValue && categoryFilter.Value != def.Category)
+            {
+                categoryFilter = null;
+            }
 
             selectedModOrCollection = def.Category == SecretCategory.Interaction
                 ? InteractionsCollectionKey
@@ -145,13 +172,21 @@ namespace SpoilCheck.UI
                 OpenCopyProfilesMenu();
             }
 
-            // Overall progression readout (Natural / Known / Encountered)
-            ComputeProgression(SecretRegistry.GetAvailableSecrets().Where(s => s.Category != SecretCategory.Interaction), viewed,
-                out int total, out int natural, out int known, out int encountered);
+            // Overall progression readout: never leak hidden /total counts when filtered away from Hidden/All
             Rect progRect = new Rect(copyBtn.xMax + 12f, row1.y, row1.xMax - (copyBtn.xMax + 12f), 28f);
             Text.Anchor = TextAnchor.MiddleRight;
             Text.Font = GameFont.Small;
-            Widgets.Label(progRect, "SpoilCheck_UI_ProgressSummary".Translate(natural, known, encountered, total).Resolve());
+            if (HideUndiscoveredCounts)
+            {
+                int matchingCount = CountMatchingState(SecretRegistry.GetAvailableSecrets(), viewed, stateFilter.Value);
+                Widgets.Label(progRect, "SpoilCheck_UI_ProgressFilteredOnly".Translate(GetStateLabel(stateFilter.Value), matchingCount).Resolve());
+            }
+            else
+            {
+                ComputeProgression(SecretRegistry.GetAvailableSecrets().Where(s => s.Category != SecretCategory.Interaction), viewed,
+                    out int total, out int natural, out int known, out int encountered);
+                Widgets.Label(progRect, "SpoilCheck_UI_ProgressSummary".Translate(natural, known, encountered, total).Resolve());
+            }
             Text.Anchor = TextAnchor.UpperLeft;
 
             // Row 2: Search + Sort + Universal Guide stock readout
@@ -204,6 +239,25 @@ namespace SpoilCheck.UI
             Rect inner = rect.ContractedBy(6f);
 
             var mods = SecretRegistry.GetRegisteredModPackageIds();
+            var interactions = SecretRegistry.GetAvailableInteractions().ToList();
+            bool hasAnyRegistered = mods.Count > 0 || interactions.Count > 0;
+
+            if (!hasAnyRegistered)
+            {
+                Text.Anchor = TextAnchor.MiddleCenter;
+                GUI.color = Color.gray;
+                Widgets.Label(inner, "SpoilCheck_UI_NoCompatibleMods".Translate().Resolve());
+                GUI.color = Color.white;
+                Text.Anchor = TextAnchor.UpperLeft;
+                return;
+            }
+
+            if (HideUndiscoveredCounts)
+            {
+                DrawLeftColumnFiltered(inner, viewed, mods, interactions);
+                return;
+            }
+
             float rowH = 38f;
             float viewH = rowH + 14f + mods.Count * rowH + 8f;
             Rect viewRect = new Rect(0f, 0f, inner.width - 16f, Mathf.Max(inner.height, viewH));
@@ -212,7 +266,6 @@ namespace SpoilCheck.UI
             float y = 0f;
 
             // Interactions dedicated collection with its OWN independent progression
-            var interactions = SecretRegistry.GetAvailableInteractions().ToList();
             ComputeProgression(interactions, viewed, out int iTotal, out int iNat, out int iKnown, out _);
             DrawCollectionRow(
                 new Rect(0f, y, viewRect.width, rowH - 2f),
@@ -246,6 +299,95 @@ namespace SpoilCheck.UI
                     () =>
                     {
                         selectedModOrCollection = pkg;
+                        selectedSecretId = null;
+                    });
+                y += rowH;
+            }
+
+            Widgets.EndScrollView();
+        }
+
+        private void DrawLeftColumnFiltered(Rect inner, SecretProfile viewed, IReadOnlyList<string> mods, List<SecretDefinition> interactions)
+        {
+            var targetState = stateFilter.Value;
+            int iMatch = CountMatchingState(interactions, viewed, targetState);
+            bool showInteractions = iMatch > 0;
+
+            var visibleMods = new List<(string Pkg, string Name, int Count)>();
+            for (int i = 0; i < mods.Count; i++)
+            {
+                string pkg = mods[i];
+                int mMatch = CountMatchingState(SecretRegistry.GetAllVisibleSecretsForMod(pkg), viewed, targetState);
+                if (mMatch > 0)
+                {
+                    visibleMods.Add((pkg, SecretRegistry.GetModDisplayName(pkg), mMatch));
+                }
+            }
+
+            if (!showInteractions && visibleMods.Count == 0)
+            {
+                Text.Anchor = TextAnchor.MiddleCenter;
+                GUI.color = Color.gray;
+                string emptyKey = targetState == SecretDisplayState.Discovered
+                    ? "SpoilCheck_UI_LeftEmptyDiscovered"
+                    : "SpoilCheck_UI_LeftEmptyFilter";
+                Widgets.Label(inner, emptyKey.Translate().Resolve());
+                GUI.color = Color.white;
+                Text.Anchor = TextAnchor.UpperLeft;
+                return;
+            }
+
+            // Ensure current selection points to a visible non-empty row
+            bool currentSelectionVisible =
+                (selectedModOrCollection == InteractionsCollectionKey && showInteractions) ||
+                visibleMods.Any(m => string.Equals(m.Pkg, selectedModOrCollection, StringComparison.OrdinalIgnoreCase));
+            if (!currentSelectionVisible)
+            {
+                selectedModOrCollection = visibleMods.Count > 0 ? visibleMods[0].Pkg : InteractionsCollectionKey;
+                selectedSecretId = null;
+            }
+
+            float rowH = 38f;
+            float viewH = (showInteractions ? rowH + 4f : 0f)
+                + (showInteractions && visibleMods.Count > 0 ? 10f : 0f)
+                + visibleMods.Count * rowH + 8f;
+            Rect viewRect = new Rect(0f, 0f, inner.width - 16f, Mathf.Max(inner.height, viewH));
+
+            Widgets.BeginScrollView(inner, ref leftScroll, viewRect);
+            float y = 0f;
+
+            if (showInteractions)
+            {
+                DrawCollectionRow(
+                    new Rect(0f, y, viewRect.width, rowH - 2f),
+                    "SpoilCheck_Category_Interaction".Translate().Resolve(),
+                    iMatch.ToString(),
+                    selectedModOrCollection == InteractionsCollectionKey,
+                    () =>
+                    {
+                        selectedModOrCollection = InteractionsCollectionKey;
+                        selectedSecretId = null;
+                    });
+                y += rowH + 4f;
+
+                if (visibleMods.Count > 0)
+                {
+                    Widgets.DrawLineHorizontal(0f, y, viewRect.width);
+                    y += 8f;
+                }
+            }
+
+            for (int i = 0; i < visibleMods.Count; i++)
+            {
+                var entry = visibleMods[i];
+                DrawCollectionRow(
+                    new Rect(0f, y, viewRect.width, rowH - 2f),
+                    entry.Name,
+                    entry.Count.ToString(),
+                    string.Equals(selectedModOrCollection, entry.Pkg, StringComparison.OrdinalIgnoreCase),
+                    () =>
+                    {
+                        selectedModOrCollection = entry.Pkg;
                         selectedSecretId = null;
                     });
                 y += rowH;
@@ -324,9 +466,18 @@ namespace SpoilCheck.UI
 
             if (items.Count == 0)
             {
+                selectedSecretId = null;
                 Text.Anchor = TextAnchor.MiddleCenter;
                 GUI.color = Color.gray;
-                Widgets.Label(listOuter, "SpoilCheck_UI_NoSecretsMatch".Translate().Resolve());
+                bool hasAnyRegistered = SecretRegistry.GetRegisteredModPackageIds().Count > 0 || SecretRegistry.GetAvailableInteractions().Any();
+                string emptyMsg;
+                if (!hasAnyRegistered)
+                    emptyMsg = "SpoilCheck_UI_NoCompatibleMods".Translate().Resolve();
+                else if (stateFilter == SecretDisplayState.Discovered && string.IsNullOrWhiteSpace(searchQuery) && !categoryFilter.HasValue)
+                    emptyMsg = "SpoilCheck_UI_NoDiscoveredYet".Translate().Resolve();
+                else
+                    emptyMsg = "SpoilCheck_UI_NoSecretsMatch".Translate().Resolve();
+                Widgets.Label(listOuter, emptyMsg);
                 GUI.color = Color.white;
                 Text.Anchor = TextAnchor.UpperLeft;
                 return;
@@ -788,6 +939,18 @@ namespace SpoilCheck.UI
                 if (viewed.IsGlobal)
                     ProfileManager.SaveGlobalProfile();
             }
+        }
+
+        private static int CountMatchingState(IEnumerable<SecretDefinition> secrets, SecretProfile profile, SecretDisplayState targetState)
+        {
+            int count = 0;
+            foreach (var s in secrets)
+            {
+                var st = profile?.GetDisplayState(s.Id) ?? SecretDisplayState.Hidden;
+                if (st == targetState)
+                    count++;
+            }
+            return count;
         }
 
         private static void ComputeProgression(IEnumerable<SecretDefinition> secrets, SecretProfile profile, out int total, out int natural, out int known, out int encountered)

@@ -36,12 +36,17 @@
 
   <!-- Interface principale -->
   <SpoilCheck_UI_ProgressSummary>Naturelles : {0}/{3}  ·  Connus : {1}/{3}  ·  Rencontrés : {2}/{3}</SpoilCheck_UI_ProgressSummary>
+  <SpoilCheck_UI_ProgressFilteredOnly>{0} : {1}</SpoilCheck_UI_ProgressFilteredOnly>
   <SpoilCheck_UI_Search>Recherche :</SpoilCheck_UI_Search>
   <SpoilCheck_UI_SortBy>Tri : {0}</SpoilCheck_UI_SortBy>
   <SpoilCheck_UI_AvailableGuides>Guides accessibles : {0}</SpoilCheck_UI_AvailableGuides>
   <SpoilCheck_UI_FilterAllStates>Tous les états</SpoilCheck_UI_FilterAllStates>
   <SpoilCheck_UI_FilterAllCategories>Toutes les catégories</SpoilCheck_UI_FilterAllCategories>
   <SpoilCheck_UI_NoSecretsMatch>Aucun secret ne correspond aux filtres actuels.</SpoilCheck_UI_NoSecretsMatch>
+  <SpoilCheck_UI_NoCompatibleMods>Aucun mod compatible détecté. Spoil Check affiche les secrets des mods qui l'intègrent.</SpoilCheck_UI_NoCompatibleMods>
+  <SpoilCheck_UI_NoDiscoveredYet>Aucun secret découvert pour le moment.\n\nExplorez naturellement, ou changez le filtre d'état ci-dessus pour consulter les indices et titres cachés.</SpoilCheck_UI_NoDiscoveredYet>
+  <SpoilCheck_UI_LeftEmptyDiscovered>Aucune découverte pour le moment.</SpoilCheck_UI_LeftEmptyDiscovered>
+  <SpoilCheck_UI_LeftEmptyFilter>Aucune entrée correspondante.</SpoilCheck_UI_LeftEmptyFilter>
   <SpoilCheck_UI_SelectSecretPrompt>Sélectionnez un secret pour afficher sa fiche.</SpoilCheck_UI_SelectSecretPrompt>
   <SpoilCheck_UI_SectionHint>Guide de recherche / Indice</SpoilCheck_UI_SectionHint>
   <SpoilCheck_UI_SectionReveal>Explication complète</SpoilCheck_UI_SectionReveal>
