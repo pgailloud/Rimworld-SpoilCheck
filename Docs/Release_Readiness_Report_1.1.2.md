@@ -4,67 +4,114 @@
 **Version publiable :** `V1.1.2` (API / ABI publique strictement conservée en `v1.2`)  
 **Cible validée :** RimWorld `1.7.5041 rev1065` (`.NET 10.0` / Waylith), Core + Harmony (`brrainz.harmony`), aucun DLC obligatoire  
 **PackageId :** `Laurient.SpoilCheck`  
-**Licence :** MIT (`LICENSE`)
+**Auteur :** Laurient  
+**Licence :** MIT (`LICENSE`)  
+**Dépôt public GitHub :** `https://github.com/pgailloud/Rimworld-SpoilCheck`
 
 ---
 
-## 1. Synthèse de la stabilisation (gel fonctionnel respecté)
+## 1. Verdict final
 
-Aucune nouvelle fonctionnalité n'a été ajoutée et aucun GeMiniMod existant n'a été modifié. Seuls **deux correctifs bloquants ciblés** ont été intégrés, justifiant le passage de `V1.1.1` à **`V1.1.2`** (API conservée en `v1.2`) :
+> **VERDICT : `GO POUR PUBLICATION`**
 
-1. **Protection anti-spoiler par défaut de l'interface principale (`MainTabWindow_SpoilCheck.cs`)** :
-   - Sélection par défaut du filtre existant **`Découvert`** (`SecretDisplayState.Discovered`) — aucun nouveau filtre ajouté.
-   - Masquage des catégories vides, des mods sans découverte et des dénominateurs `/total` de secrets cachés dès que le filtre n'est ni *Tous les états* ni *Caché*.
-   - Ouverture ciblée depuis une lettre (`FocusSecret`) basculant strictement sur le filtre d'état non caché du secret concerné (ex. *Spoiled ! et rencontré*), sans jamais basculer automatiquement sur *Tous les états* ni exposer d'autres secrets cachés.
-   - Messages d'état vide distincts et non révélateurs (absence de mod compatible vs aucune découverte pour le moment).
-2. **Garde `Current.Game != null` sur `EndSession` au menu principal (`SpoilCheckTestSessionManager.cs`)** :
-   - Anomalie détectée lors du test en jeu du binaire `Release` final : l'appel de `spoilcheck/end_test_session` sur l'écran titre (`Entry`) levait une `NullReferenceException` dans `Verse.Find.get_LetterStack()`. Corrigé aux deux points d'accès (`PurgePersistedTestLettersFromLetterStack` et `PerformSandboxCleanupOnMainThread`) et revalidé avec succès sur l'écran titre.
+Tous les critères d'acceptation de la V1.1.2 sont satisfaits, les deux archives finales ont été générées de façon reproductible, auditées au niveau texte et binaire (ASCII et UTF-16), et validées en jeu après extraction réelle dans un environnement isolé, avec zéro erreur bloquante et zéro secret de GeMiniMod divulgué. Seules restent les vérifications manuelles humaines post-push (accessibilité HTTP des nouveaux fichiers sur le miroir GitHub après synchronisation, et test interactif manuel optionnel de la configuration joueur sans RimBridgeServer).
 
 ---
 
-## 2. Inventaire des livrables produits
+## 2. Liste des corrections réellement apportées (Phases A à G)
 
-| Livrable | Emplacement | État |
+1. **Phase A — Nettoyage définitif des binaires Release & audit binaire étendu** :
+   - Suppression définitive des chemins `.pdb` absolus intégrés aux 5 DLL distribuées (`SpoilCheck.dll`, `SpoilCheck.BridgeTools.dll`, `SpoilCheckDemoAlpha.dll`, `SpoilCheckDemoBeta.dll`, `SpoilCheckDemoSynergy.dll`, ainsi que `MinimalIntegration.dll`) via `<DebugType>none</DebugType>`, `<DebugSymbols>false</DebugSymbols>`, `<Deterministic>true</Deterministic>` et `<PathMap>$(MSBuildProjectDirectory)=.</PathMap>` en configuration `Release`.
+   - Préservation complète des `.pdb` portables en configuration `Debug` (vérifiée par compilation `Debug` dédiée : `SpoilCheck.pdb` généré).
+   - Extension de `Tools/BuildReleasePackage.ps1` : extraction et contrôle des chaînes imprimables **ASCII** et **UTF-16LE** de chaque `.dll` des deux archives (zéro chemin local, zéro `.pdb`, zéro répertoire utilisateur, zéro symbole QA dans `SpoilCheck.dll`), validation XML complète et contrôle des URL GitHub `/tree/main/` vs `/blob/main/`.
+2. **Phase B — Protection anti-spoiler inter-contextes (`MainTabWindow_SpoilCheck`)** :
+   - **Fuite reproduite en jeu avant correction** : la bascule `Local (Hidden)` → `Global: Global Profile` conservait le filtre `Hidden` et exposait immédiatement `Natural: 0/7`, les catégories vides et les titres cachés.
+   - **Correctif strictement interne (API v1.2 intacte)** : ajout d'un compteur de génération de contexte (`globalContextEpoch`), suivi de `(observedContextEpoch, observedProfileId, observedProfileIsGlobal)` et appel de `SyncContextBeforeRenderOrAction()` **avant tout rendu** dans `PostOpen()`, `DoWindowContents()`, `FocusSecret()` et les callbacks Local ↔ Global ; appels à `ResetStateForContextChange()` / `MarkContextChanged()` depuis `StartedNewGame()`, `LoadedGame()` (y compris rechargement de la même colonie), `GenScene.GoToMainMenu` et `SpoilCheckTestSessionManager`.
+   - Réinitialisation complète des filtres (`Discovered`), recherche, sélections, tri et 3 positions de défilement sur tout changement de contexte, tout en préservant le filtre volontaire lors d'une simple fermeture/réouverture d'onglet dans la même colonie/même profil, et en préservant `FocusSecret()` depuis une notification/lettre.
+3. **Phase C — Intégration définitive du dépôt GitHub (`https://github.com/pgailloud/Rimworld-SpoilCheck`)** :
+   - Ajout de `<url>https://github.com/pgailloud/Rimworld-SpoilCheck</url>` dans `About/About.xml` et les 3 `DemoMods/*/About/About.xml`.
+   - Remplacement intégral de tous les placeholders (`0` placeholder restant) et distinction vérifiée `/tree/main/` (dossiers) vs `/blob/main/` (fichiers).
+4. **Phase D — Documentation bilingue des démonstrations et des sources** :
+   - Création de `Docs/fr/DemoMods.md` et `Docs/en/DemoMods.md` (inclus dans le paquet principal) avec liens directs GitHub, présentation pédagogique sans spoiler, guide d'installation débutant pas à pas, section moddeurs et rappel `<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`.
+   - Maillage de liens depuis `README.md`, `Docs/*/QuickStart.md`, `Docs/*/Advanced_And_Migration.md` et `Docs/Steam_Workshop_Description_1.1.2.md`.
+5. **Phase E — Archive indépendante des démonstrations (`dist/SpoilCheck-DemoMods-1.1.2.zip`)** :
+   - Automatisation et audit complet de la seconde archive contenant uniquement `SpoilCheckDemoAlpha/`, `SpoilCheckDemoBeta/` et `SpoilCheckDemoSynergy/` (About, LoadFolders, 1.7/Assemblies, 1.7/Languages EN/FR ; zéro copie du framework, zéro `Source/`, `Spoilers/`, `*.pdb`, `bin/`, `obj/`).
+6. **Phase F — Finalisation Workshop & README** :
+   - Ajout de la déclaration de **Transparence sur le développement** / **Development Transparency** (IA) dans `Docs/Steam_Workshop_Description_1.1.2.md` (EN & FR) et `README.md`.
+   - Ajout de la section **Demo Mods & Source Code** / **Démonstrations et code source**.
+   - Reformulation honnête des promesses techniques (suppression de *"zero errors"* et *"100% playable"*).
+7. **Phase G — Contrôle des ressources promotionnelles & recapture `04_secret_options_unlock.png`** :
+   - Réservation de la ligne technique `[Debug]` de `DemoAlphaMod.cs` au mode `Prefs.DevMode == true` ; en `DevMode OFF`, aucune information technique ne révèle le nom, la valeur ou la fonction d'une option encore verrouillée.
+   - Recapture propre en `DevMode OFF` de `Docs/promo_1.1.2/04_secret_options_unlock.png`.
+   - Validation visuelle inchangée des 5 autres captures (`01`, `02`, `03`, `05`, `06`), de `About/Preview.png` (`1024×576`, `923,8 Ko`) et de `About/ModIcon.png` (`128×128` RGBA, `20,6 Ko`).
+
+---
+
+## 3. Fichiers créés ou modifiés (depuis V1.1.1)
+
+- **Code & projets** : `Source/SpoilCheck/SpoilCheck.csproj`, `Source/SpoilCheck.BridgeTools/SpoilCheck.BridgeTools.csproj`, `Source/SpoilCheck/UI/MainTabWindow_SpoilCheck.cs`, `Source/SpoilCheck/Profiles/ProfileManager.cs`, `Source/SpoilCheck/Patches/HarmonyPatches.cs`, `Source/SpoilCheck/Testing/SpoilCheckTestSessionManager.cs`, `Source/SpoilCheck/Testing/SpoilCheckTestingDebugActions.cs`, `Source/SpoilCheck/Core/SpoilCheckDebugTestRunner.cs`, `Source/SpoilCheck/Compat/ModCompatibilityManager.cs`, `DemoMods/SpoilCheckDemoAlpha/Source/SpoilCheckDemoAlpha/DemoAlphaMod.cs`, les 3 `DemoMods/*/*.csproj`, `Examples/MinimalIntegration/Source/MinimalIntegration/MinimalIntegration.csproj`, `Tests/PublicBridgeDocConformance/PublicBridgeDocConformance.csproj`.
+- **Métadonnées, langue, licence, art & packaging** : `LICENSE`, `.gitignore`, `About/About.xml`, `About/Preview.png`, `About/ModIcon.png`, les 3 `DemoMods/*/About/About.xml`, `1.7/Languages/English/Keyed/SpoilCheck_Keys.xml`, `1.7/Languages/French/Keyed/SpoilCheck_Keys.xml`, `Tools/BuildReleasePackage.ps1`.
+- **Documentation & captures** : `README.md`, `TEST_RESULTS.md`, `Docs/fr/DemoMods.md`, `Docs/en/DemoMods.md`, `Docs/fr/QuickStart.md`, `Docs/en/QuickStart.md`, `Docs/fr/Advanced_And_Migration.md`, `Docs/en/Advanced_And_Migration.md`, `Docs/fr/Versioning_And_Changelog.md`, `Docs/en/Versioning_And_Changelog.md`, `Docs/Steam_Workshop_Description_1.1.2.md`, `Docs/Publication_Guide_1.1.2.md`, `Docs/Release_Readiness_Report_1.1.2.md`, `Docs/promo_1.1.2/01..06_*.png`.
+
+---
+
+## 4. Archives finales, tailles et empreintes SHA-256
+
+| Archive | Chemin exact | Fichiers | Taille | Empreinte SHA-256 |
+|---|---|---|---|---|
+| **Framework principal** | `F:\Jeux\rimMods\SpoilCheck\dist\SpoilCheck-1.1.2.zip` | `63` | `1 356 006` octets | `C2764CD38DDA382B10036C8CD36CFC7BAF0045D45224B1719CD4F99BDDA2CDE8` |
+| **Démonstrations (indépendant)** | `F:\Jeux\rimMods\SpoilCheck\dist\SpoilCheck-DemoMods-1.1.2.zip` | `15` | `71 524` octets | `1ABA1F3B859371841F3ECDEE95CB5902CF154337BE34CF1A476FAEA72B3CA8C0` |
+
+**Localisation des descriptions Steam Workshop prêtes à copier (EN & FR BBCode) :** [Docs/Steam_Workshop_Description_1.1.2.md](Steam_Workshop_Description_1.1.2.md)
+
+**Ordre recommandé des captures promotionnelles sur le Steam Workshop (`Docs/promo_1.1.2/`) :**
+1. `01_main_ui_discoveries.png`
+2. `02_polaroid_memory.png`
+3. `03_hidden_secret_and_hints.png`
+4. `04_secret_options_unlock.png`
+5. `05_settings_and_compat.png`
+6. `06_spoiler_alert_dev.png`
+
+---
+
+## 5. Matrice complète des contrôles (Phase H)
+
+### 5.1. Validation technique & audit des archives
+
+| Contrôle | Statut | Détail vérifié |
 |---|---|---|
-| Paquet distribuable propre | `dist/SpoilCheck/` et `dist/SpoilCheck-1.1.2.zip` (61 fichiers, 1 315,3 Ko) | Validé |
-| Script de packaging reproductible + audit auto | `Tools/BuildReleasePackage.ps1` | Validé |
-| Licence MIT | `LICENSE` | Validé |
-| Vignette Steam Workshop | `About/Preview.png` (`1024×576` RGB PNG, 923,8 Ko < 1 Mo) | Validé |
-| Icône dédiée paramètres / gestionnaire de mods | `About/ModIcon.png` (`128×128` RGBA PNG transparent, 20,6 Ko) | Validé |
-| Captures d'écran promotionnelles (6 PNG, DevMode OFF, mods démo uniquement) | `Docs/promo_1.1.2/01..06_*.png` | Validé |
-| Descriptions Steam Workshop FR & EN | `Docs/Steam_Workshop_Description_1.1.2.md` | Prêt (URL GitHub à confirmer) |
-| Guide humain de publication | `Docs/Publication_Guide_1.1.2.md` | Validé |
-| Documentation publique FR/EN synchronisée | `README.md`, `Docs/fr/*.md`, `Docs/en/*.md` | Validé |
-| Journal de validation finale | `TEST_RESULTS.md` | Validé |
+| Compilation `Release` du framework (`SpoilCheck.csproj`) | **PASS** | `0 erreur / 0 avertissement`, build déterministe, `0` fuite ASCII/UTF-16. |
+| Compilation `Release` du compagnon (`SpoilCheck.BridgeTools.csproj`) | **PASS** | `0 erreur / 0 avertissement`, `0` fuite ASCII/UTF-16, zéro copie de `RimBridgeServer.Sdk.dll`. |
+| Préservation du débogage local (`Debug`) | **PASS** | Compilation `-c Debug` génère `SpoilCheck.pdb` (`True`). |
+| Compilation `Release` des 3 démos & de `MinimalIntegration` | **PASS** | `0 erreur / 0 avertissement` sur les 4 projets, `0` fuite ASCII/UTF-16 dans leurs DLL. |
+| Compilation `T9 PublicBridgeDocConformance` (`TreatWarningsAsErrors=true`) | **PASS** | `0 erreur / 0 avertissement` sur toutes les signatures v1.0 / v1.1 / v1.2 sans `CS0121`. |
+| Compilation indépendante des sources extraites de `SpoilCheck-1.1.2.zip` | **PASS** | Compilation de `<extrait>/SpoilCheck/Source/SpoilCheck/SpoilCheck.csproj` : `0 erreur / 0 avertissement`. |
+| Audit binaire ASCII & UTF-16 des 5 DLL des deux ZIP | **PASS** | `0` chemin local (`F:\`, `C:\Users\`, `/Users/`, `/home/`), `0` `.pdb`, `0` symbole QA dans `SpoilCheck.dll`. |
+| Validité XML, versions (`1.1.2`), PackageId (`Laurient.SpoilCheck`), licence `MIT` | **PASS** | 100 % des XML parsés sans erreur ; cohérence des métadonnées et `LICENSE` présent. |
+| Reproductibilité double-passe (Complément 4) & correspondance dossiers/ZIP | **PASS** | Pass 1 vs Pass 2 : `63/63` fichiers identiques (`0` diff SHA-256) pour `SpoilCheck-1.1.2.zip`, `15/15` (`0` diff SHA-256) pour `SpoilCheck-DemoMods-1.1.2.zip` ; correspondance exacte avec `dist/SpoilCheck/` et `dist/SpoilCheck-DemoMods/`. |
+| Audit liens Markdown relatifs & GitHub `/tree/main/` vs `/blob/main/` | **PASS** | `0` lien relatif cassé dans le paquet extrait ; `0` erreur `/tree/main/` vs `/blob/main/` vis-à-vis de la structure du dépôt. |
+| Accessibilité HTTP en ligne des nouveaux fichiers sur GitHub après push | **À VÉRIFIER MANUELLEMENT** | Aucun `git push` effectué : vérifier les 12 URL listées dans [Publication_Guide_1.1.2.md](Publication_Guide_1.1.2.md) §2 après synchronisation du miroir. |
 
-### Aperçu des captures promotionnelles (`Docs/promo_1.1.2/`)
+### 5.2. Validation en jeu sur les archives extraites (Scénarios A à J + Compléments 1 & 2)
 
-1. `01_main_ui_discoveries.png` — Interface principale sur le filtre *Découverts* par défaut (`Discovered: 3`, sans `/total`, Polaroid souvenir, guides accessibles, pastille `3`).
-2. `02_polaroid_memory.png` — Visionneuse Polaroid souvenir agrandie 16:9.
-3. `03_hidden_secret_and_hints.png` — Secret caché dans *Tous les états* avec bouton *Unlock hint with Field Guide (2 available)* et confirmation anti-spoiler.
-4. `04_secret_options_unlock.png` — Options secrètes de Demo Alpha : curseur débloqué + ligne verrouillée anonymisée + révélation groupée.
-5. `05_settings_and_compat.png` — Paramètres de Spoil Check : fréquence des guides, tests automatisés et diagnostic de compatibilité des 3 mods de démonstration.
-6. `06_spoiler_alert_dev.png` — Écran `SPOILER ALERT` temps réel destiné aux développeurs et agents IA.
-
----
-
-## 3. Synthèse de la validation sur le paquet distribuable réel
-
-Tous les tests finaux ont été exécutés directement sur le contenu extrait de **`dist/SpoilCheck-1.1.2.zip`**, sans jamais tuer de processus RimWorld et avec zéro plantage :
-
-- **Audit statique automatisé du paquet** : **PASS** — 61 fichiers, 0 dossier exclu (`DemoMods`, `Examples`, `Tests`, `Tools`, `bin`, `obj`, `.testdata`), 0 `.pdb`, 0 copie de `RimBridgeServer.Sdk.dll`, 0 chemin machine local (`F:\`, `C:\Users\`), 0 symbole QA (`SpoilCheckDebugTestRunner`, `RunV12_AntiSpoilerTestingSuite`, `Trigger30FictionalDiscoveriesForQA`) dans `1.7/Assemblies/SpoilCheck.dll`, 0 lien Markdown relatif cassé, compilation isolée de `dist/SpoilCheck/Source/SpoilCheck/SpoilCheck.csproj` (`0 avertissement, 0 erreur`).
-- **Démarrage autonome sans GABS ni RimBridgeServer ni mod compatible** : **PASS** — `Player.log` (`2026-12-22 19:29:40`) confirme `[SpoilCheck] Initialized API v1.2 for RimWorld 1.7 / Waylith.`, **0 erreur, 0 avertissement**, création propre de `GlobalProfile.xml` et `Photos/`, sortie propre par fermeture de fenêtre.
-- **Installation isolée sans mod compatible (avec GABS)** : **PASS** — les 5 outils `spoilcheck/*` du compagnon `SpoilCheck.BridgeTools.dll` fonctionnent avec le binaire `Release` final (y compris `begin_test_session` et `end_test_session` au menu principal et en jeu), 0 action `SpoilCheck QA` exposée, 17 réglages par défaut vérifiés, onglet principal sur *Découverts* avec message vide propre sans fuite.
-- **Partie neuve, sauvegarde et rechargement après redémarrage complet (mode Normal, secrets fictifs)** : **PASS** — 0 fuite avant découverte malgré 7 secrets cachés actifs (`Discovered: 0`, aucune catégorie vide), 3 découvertes naturelles (`demo.alpha.glowing_cap`, `demo.alpha.spore_burst`, `demo.synergy.luminescent_rust`) avec 3 Polaroids 960×540 + vignettes 320×180 persistés intégralement après sauvegarde `ReleaseV112_PersistTest.rws`, arrêt complet du jeu, redémarrage avec `devMode=False` et rechargement.
-- **Isolation Local / Global** : **PASS** — après 3 découvertes dans la colonie locale, `GlobalProfile.xml` conserve `<records />` et `<optionValues />` vides.
-- **Compatibilité des anciens bridges & T9** : **PASS** — matrice cross-ABI `10/10 PASS` (v1.0, v1.1, v1.2) + sonde `Major=2` & `SC-06` `PASS` sur le binaire `Release` final + `Tests/PublicBridgeDocConformance` (`TreatWarningsAsErrors=true`) `0 erreur, 0 avertissement`.
+| Scénario | Statut | Preuve observée en jeu (sur archives extraites, zéro sauvegarde personnelle touchée) |
+|---|---|---|
+| **A** — Core + Harmony + `SpoilCheck` (extrait), **sans GABS ni mod compatible** | **PASS** | `Player.log` (`2026-12-22 20:11:35`) : `[SpoilCheck] Initialized API v1.2 for RimWorld 1.7 / Waylith.`, **0 erreur, 0 avertissement**, `GlobalProfile.xml` créé, sortie propre (`CloseMainWindow`). |
+| **Complément 1** — Core + Harmony + `SpoilCheck` + **3 démos extraites**, **sans GABS** | **PASS** *(démarrage)* / **À VÉRIFIER MANUELLEMENT** *(UI interactive sans GABS)* | Démarrage et chargement des 4 archives extraites sans RimBridgeServer confirmés (`Player.log` `2026-12-22 20:11:55` : **0 erreur, 0 avertissement**, `GlobalProfile.xml` créé). L'ouverture manuelle de l'onglet et une découverte au clic sans RimBridgeServer restent à contrôler manuellement si souhaité (les mêmes binaires extraits ont été validés interactivement en B/E/H). |
+| **B** — Core + Harmony + `SpoilCheck` + **3 démos extraites** (avec GABS) | **PASS** | `get_mod_configuration_status` : `0` erreur d'ordre, `0` dépendance manquante, `0` avertissement de version, les 4 mods chargés en `1.1.2`. |
+| **C + Complément 2** — **3 démos extraites SANS Spoil Check** | **PASS** | `0` erreur, `0` avertissement de dépendance. Paramètres autonomes vérifiés (`DemoAlpha`: `OrdinaryToggle=true`, `FallbackSporePotencyPct=15`, `FallbackHarmonicBloom=false` ; `DemoBeta`: `FallbackLanternRadius=6`), contrôles de secours rendus dans `Dialog_ModSettings`, `BridgeStatus=NotInstalled`, `100 000` appels bridge en `7,23 ms` (`0` rescan), scène Waylith autonome active (`handle=0`), interaction neutre (`validated=False`, `0` notification). |
+| **D** — Outils GABS / RimBridgeServer sur binaire `Release` final | **PASS** | Les 5 outils `spoilcheck/*` de `SpoilCheck.BridgeTools.dll` actifs et fonctionnels sur le binaire `Release` sans code QA (`gabsConnectionObserved: true`, `0` action `SpoilCheck QA`). |
+| **E & G** — Partie neuve, découverte naturelle, sauvegarde, arrêt complet, redémarrage (`DevMode OFF`), rechargement & intégrité Polaroids | **PASS** | 3 découvertes fictives (`demo.alpha.glowing_cap`, `demo.alpha.spore_burst`, `demo.synergy.luminescent_rust`), sauvegarde `PhaseH_ColonyA_Discovered.rws`, arrêt complet, relance en `DevMode OFF` et rechargement : `Discovered: 3` restauré (`0` erreur) ; intégrité vérifiée via Pillow sur les 6 PNG persistés (`3 × 960×540` + `3 × 320×180` RGBA). |
+| **F** — Isolation multi-colonies & profil global | **PASS** | Colonie A : `Discovered: 3` ; Colonie B neuve : `Discovered: 0` ; `GlobalProfile.xml` : `<records />` et `<optionValues />` vides. |
+| **H (Phase B — 8 cas)** — Filtres anti-spoiler & changements de contexte | **PASS** | Fuite reproduite avant fix (`Local Hidden` → `Global` exposait `0/7`). Après fix, les 8 cas passent : (1) colonie vierge `Discovered: 0`, (2) sélection volontaire `Hidden`, (3) fermeture/réouverture même colonie/profil conserve `Hidden`, (4) `Local ↔ Global` réinitialise immédiatement à `Discovered: 0` dans les deux sens, (5) rechargement direct de la même colonie réinitialise à `Discovered`, (6) retour menu principal + nouvelle partie réinitialise à `Discovered`, (7) redémarrage complet réinitialise à `Discovered`, (8) ouverture depuis lettre `Letter_1` (`Sudden Spore Cascade`) conserve le ciblage `FocusSecret()` sur les frames suivantes. |
+| **I & J** — Modes `TechnicalTesting` / `SecretTesting`, alerte 5 s, isolation & annulation | **PASS** | `TechnicalTesting` bloque la découverte (`validated=False`) ; `SecretTesting` exécute l'alerte réelle `5 008 ms` en pause (`ready: true`, `isolatedSandboxActive: true`, `MainTabWindow` réinitialisé sur `Test Sandbox (Local)`) ; découverte isolée (`Discovered: 1` en sandbox) ; `end_test_session` restaure `Normal`, purge `_TestSession_*` (`6` vrais PNG intacts) ; annulation en cours d'alerte (`SecretTestingPendingAlert → TechnicalTesting → Normal`) propre. |
+| **Rétrocompatibilité (H3)** — Bridges v1.0 / v1.1 / v1.2, `Major=2`, `T9` | **PASS** | `V1.1-CROSS-ABI: 10/10 PASS`, `Incompatible ABI Major=2 + SC-06: PASS`, `T9: 0 erreur / 0 avertissement`, `0` GeMiniMod modifié. |
 
 ---
 
-## 4. Limitations connues et points d'attention restants
+## 6. Limitations connues et points restant à vérifier manuellement
 
-1. **URL publique GitHub à renseigner avant publication** : le dépôt Forgejo local n'exposant pas l'URL exacte du miroir GitHub public, un marqueur explicite `https://github.com/<GITHUB_ACCOUNT>/SpoilCheck` figure dans `Docs/Steam_Workshop_Description_1.1.2.md` et `Docs/Publication_Guide_1.1.2.md` ; il devra être remplacé par l'URL vérifiée avant le copier-coller sur Steam Workshop (et éventuellement ajouté dans `<url>` de `About/About.xml`).
-2. **Découvertes rétroactives et désinstallation en cours de partie** : documenter (déjà présent dans `README.md` et `Docs/*/Advanced_And_Migration.md`) que Spoil Check ne valide pas rétroactivement les événements survenus avant son installation, et qu'une sauvegarde réenregistrée après désinstallation de Spoil Check perd son profil local (le profil global et les photos sur disque restent conservés).
-3. **Isolation des tests automatisés** : `SecretTesting` isole les profils et photographies de Spoil Check, mais ne peut pas annuler les modifications de simulation RimWorld (colons, guides consommés, effets gameplay) ; des sauvegardes dédiées aux tests restent obligatoires.
-4. **Hors périmètre V1 (conservé pour versions ultérieures)** : profils globaux multiples, synchronisation automatique, carnets à indices aléatoires, photo favorite, albums, tableaux décoratifs et suppression automatique des photos orphelines.
-5. **Action humaine finale** : aucun `git push`, aucun tag poussé et aucun upload Steam Workshop n'ont été exécutés ; la publication reste entièrement sous contrôle humain via [Docs/Publication_Guide_1.1.2.md](Publication_Guide_1.1.2.md).
+1. **Vérification manuelle post-push des liens GitHub** : confirmer les 12 URL listées dans [Publication_Guide_1.1.2.md](Publication_Guide_1.1.2.md) §2 après le `git push` humain et la synchronisation du miroir GitHub.
+2. **Test interactif manuel sans RimBridgeServer (Complément 1)** : le démarrage et le chargement sans erreur de `Core + Harmony + SpoilCheck + 3 démos extraites` sans GABS ont été validés via `Player.log` ; si souhaité, réaliser un clic manuel rapide d'ouverture de l'onglet lors du contrôle final avant upload Workshop.
+3. **Limites fonctionnelles connues de la V1 (documentées)** : pas de validation rétroactive d'événements ponctuels survenus avant installation, perte du profil local uniquement si une sauvegarde est réenregistrée après désinstallation de Spoil Check (profil global et photos conservés), un seul profil global sans synchronisation automatique, pas de suppression automatique des photos orphelines, et nécessité de sauvegardes dédiées pour `SecretTesting` (la simulation RimWorld elle-même n'est pas annulée par le bac à sable Spoil Check).
+4. **Action humaine finale** : le push Git, le tag `v1.1.2`, la création de la GitHub Release `v1.1.2` et l'upload Steam Workshop restent entièrement sous votre contrôle selon [Publication_Guide_1.1.2.md](Publication_Guide_1.1.2.md).
