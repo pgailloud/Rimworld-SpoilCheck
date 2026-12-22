@@ -544,7 +544,7 @@ namespace SpoilCheck.Testing
                         {
                             if (!disconnectGraceStopwatch.IsRunning)
                                 disconnectGraceStopwatch.Restart();
-                            else if (disconnectGraceStopwatch.Elapsed.TotalSeconds >= Mathf.Max(0.1f, DisconnectGraceSecondsOverride))
+                            else if (disconnectGraceStopwatch.Elapsed.TotalSeconds >= Mathf.Max(0.01f, DisconnectGraceSecondsOverride))
                                 autoEndReason = "gabs_disconnected";
                         }
                         else if (disconnectGraceStopwatch.IsRunning)
@@ -813,7 +813,7 @@ namespace SpoilCheck.Testing
                         {
                             rimBridgeServerField = startupType.GetField("_server", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
                             if (rimBridgeServerField != null)
-                                gabpSessionCountProp = rimBridgeServerField.FieldType.GetProperty("SessionCount", BindingFlags.Instance | BindingFlags.Public);
+                                gabpSessionCountProp = rimBridgeServerField.FieldType.GetProperty("SessionCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                         }
                         break;
                     }
