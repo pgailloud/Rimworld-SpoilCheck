@@ -4,6 +4,7 @@ using RimWorld;
 using RimWorld.Planet;
 using SpoilCheck.Core;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using SpoilCheck.UI;
 using UnityEngine;
 using Verse;
@@ -18,6 +19,7 @@ namespace SpoilCheck.Missed
             public Map FixedMap;
             public IntVec3 FixedCell;
             public float QueuedRealtime;
+            public string TestSessionContextToken;
         }
 
         private static readonly List<PendingMissed> pendingBatch = new List<PendingMissed>();
@@ -36,8 +38,22 @@ namespace SpoilCheck.Missed
             pendingBatch.Clear();
         }
 
+        public static void ClearTestSessionPending()
+        {
+            for (int i = pendingBatch.Count - 1; i >= 0; i--)
+            {
+                if (!string.IsNullOrEmpty(pendingBatch[i]?.TestSessionContextToken))
+                    pendingBatch.RemoveAt(i);
+            }
+        }
+
         public static void ConsiderMissed(SecretDefinition def, ActiveOpportunity opp)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
+            if (opp != null && !SpoilCheckTestSessionManager.MatchesCurrentContext(opp.TestSessionContextToken))
+                return;
+
             var settings = SpoilCheckMod.Settings;
             if (settings != null && !settings.EnableMissedOpportunityLetters)
                 return;
@@ -95,12 +111,16 @@ namespace SpoilCheck.Missed
                 Def = def,
                 FixedMap = map,
                 FixedCell = cell,
-                QueuedRealtime = Time.realtimeSinceStartup
+                QueuedRealtime = Time.realtimeSinceStartup,
+                TestSessionContextToken = opp.TestSessionContextToken
             });
         }
 
         public static void FlushPendingGroupedLetters()
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
+
             if (pendingBatch.Count == 0)
                 return;
 
@@ -112,6 +132,9 @@ namespace SpoilCheck.Missed
 
         internal static void FlushNowForQA()
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
+
             if (pendingBatch.Count == 0)
                 return;
             FlushBatchInternal();
@@ -119,6 +142,11 @@ namespace SpoilCheck.Missed
 
         private static void FlushBatchInternal()
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+            {
+                ClearTestSessionPending();
+                return;
+            }
 
             var comp = ProfileManager.LocalGameComponent;
             var settings = SpoilCheckMod.Settings;
@@ -128,12 +156,15 @@ namespace SpoilCheck.Missed
                 return;
             }
 
-            // Re-filter against latest profile state (in case player discovered one before batch flushed)
+            // Re-filter against latest profile state AND active test-session context token so deferred
+            // test notifications can NEVER fire after returning to Normal mode!
             var profile = ProfileManager.LocalProfile;
             var valid = new List<PendingMissed>();
             for (int i = 0; i < pendingBatch.Count; i++)
             {
                 var item = pendingBatch[i];
+                if (!SpoilCheckTestSessionManager.MatchesCurrentContext(item.TestSessionContextToken))
+                    continue;
                 var rec = profile?.TryGetRecord(item.Def.Id);
                 if (rec == null || (!rec.NaturallyDiscovered && !rec.VoluntarilySpoiled))
                     valid.Add(item);
@@ -157,6 +188,7 @@ namespace SpoilCheck.Missed
 
             var letterDef = DefDatabase<LetterDef>.GetNamedSilentFail("SpoilCheck_MissedLetter") ?? LetterDefOf.NeutralEvent;
             var letter = (ChoiceLetter_SpoilCheckMissed)LetterMaker.MakeLetter(letterDef);
+            letter.IsFromTestSession = SpoilCheckTestSessionManager.IsIsolatedSandboxActive;
             letter.Label = "SpoilCheck_Letter_MissedLabel".Translate();
 
             string body = headline;
@@ -188,6 +220,8 @@ namespace SpoilCheck.Missed
                 letter.lookTargets = LookTargets.Invalid;
             }
 
+            if (letter.IsFromTestSession)
+                SpoilCheckTestSessionManager.TrackTestLetter(letter);
             Find.LetterStack?.ReceiveLetter(letter);
         }
     }

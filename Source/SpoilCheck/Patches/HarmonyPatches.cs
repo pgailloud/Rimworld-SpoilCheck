@@ -6,6 +6,7 @@ using SpoilCheck.Options;
 using SpoilCheck.Photo;
 using SpoilCheck.Polaroid;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using Verse;
 
 namespace SpoilCheck.Patches
@@ -15,7 +16,17 @@ namespace SpoilCheck.Patches
     {
         private static void Postfix()
         {
+            SpoilCheckTestSessionManager.UpdateRealtime();
             ModCompatibilityManager.TryShowPendingCompatibilityNotification();
+        }
+    }
+
+    [HarmonyPatch(typeof(UIRoot_Entry), nameof(UIRoot_Entry.UIRootOnGUI))]
+    internal static class Patch_UIRootEntry_OnGUI
+    {
+        private static void Postfix()
+        {
+            SpoilerAlertOverlayController.OnGUI();
         }
     }
 
@@ -24,6 +35,7 @@ namespace SpoilCheck.Patches
     {
         private static void Postfix()
         {
+            SpoilCheckTestSessionManager.UpdateRealtime();
             ObservationManager.UpdateActiveOpportunitiesRealtime();
             PolaroidOverlayController.UpdateRealtime();
         }
@@ -36,6 +48,7 @@ namespace SpoilCheck.Patches
         {
             WaylithPhotoCapture.ViewfinderOnGUI();
             PolaroidOverlayController.OnGUI();
+            SpoilerAlertOverlayController.OnGUI();
         }
     }
 

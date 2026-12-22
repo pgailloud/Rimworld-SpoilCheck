@@ -165,4 +165,14 @@
   <SpoilCheck_Compat_Action_None>None</SpoilCheck_Compat_Action_None>
   <SpoilCheck_Compat_Action_UpdateSpoilCheck>Update Spoil Check to the latest version.</SpoilCheck_Compat_Action_UpdateSpoilCheck>
   <SpoilCheck_Compat_Action_ContactAuthor>Contact the mod author to update its Spoil Check integration.</SpoilCheck_Compat_Action_ContactAuthor>
+
+  <!-- Anti-Spoiler Automated Testing Mode (GABS / AI Agents) -->
+  <SpoilCheck_Testing_SpoilerAlertTitle>SPOILER ALERT</SpoilCheck_Testing_SpoilerAlertTitle>
+  <SpoilCheck_Testing_SpoilerAlertBody>Automated secret discovery tests are about to start in an isolated sandbox.\nLook away now if you want to preserve surprises. No mod, title, or secret ID is displayed here.</SpoilCheck_Testing_SpoilerAlertBody>
+  <SpoilCheck_Testing_SpoilerAlertCountdown>Starting in {0} s...</SpoilCheck_Testing_SpoilerAlertCountdown>
+  <SpoilCheck_Testing_ReturnNormal>Return to Normal</SpoilCheck_Testing_ReturnNormal>
+  <SpoilCheck_Testing_ReturnNormalShort>Normal</SpoilCheck_Testing_ReturnNormalShort>
+  <SpoilCheck_Testing_BannerTechnical>Spoil Check — Technical Testing (No Spoilers)</SpoilCheck_Testing_BannerTechnical>
+  <SpoilCheck_Testing_BannerSecret>Spoil Check — Secret Testing (Isolated)</SpoilCheck_Testing_BannerSecret>
+  <SpoilCheck_Testing_BlockedError>Discovery actions are disabled while Spoil Check anti-spoiler testing protection is active.</SpoilCheck_Testing_BlockedError>
 </LanguageData>

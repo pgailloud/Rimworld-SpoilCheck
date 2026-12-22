@@ -7,6 +7,7 @@ using SpoilCheck.Missed;
 using SpoilCheck.Photo;
 using SpoilCheck.Polaroid;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using SpoilCheck.UI;
 using UnityEngine;
 using Verse;
@@ -33,6 +34,27 @@ namespace SpoilCheck.Observation
             retakeHandleBySecret.Clear();
             WaylithPhotoCapture.CloseManualViewfinder();
             MissedOpportunityService.ResetRuntimeState();
+        }
+
+        /// <summary>
+        /// Silently removes all opportunities created during an isolated test session without emitting
+        /// any missed-opportunity letter and without affecting Normal-mode opportunities.
+        /// </summary>
+        public static void ClearTestSessionOpportunities()
+        {
+            for (int i = activeList.Count - 1; i >= 0; i--)
+            {
+                var opp = activeList[i];
+                if (opp == null || string.IsNullOrEmpty(opp.TestSessionContextToken))
+                    continue;
+                opp.IsCancelled = true;
+                opp.IsClosed = true;
+                activeByHandle.Remove(opp.Handle);
+                activeList.RemoveAt(i);
+                if (retakeHandleBySecret.TryGetValue(opp.SecretId, out long rh) && rh == opp.Handle)
+                    retakeHandleBySecret.Remove(opp.SecretId);
+            }
+            inFlightDiscoveryLocks.Clear();
         }
 
         public static bool IsOpportunityOpen(long handle)
@@ -108,6 +130,8 @@ namespace SpoilCheck.Observation
 
         internal static void StepActiveOpportunitiesForQA(float dtSeconds)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
             if (!ProfileManager.HasLocalGame || activeList.Count == 0)
                 return;
             var profile = ProfileManager.LocalProfile;
@@ -120,6 +144,8 @@ namespace SpoilCheck.Observation
                     continue;
                 var opp = activeList[i];
                 if (opp == null || opp.IsClosed || opp.IsCancelled || opp.WasValidatedThisOpportunity)
+                    continue;
+                if (!SpoilCheckTestSessionManager.MatchesCurrentContext(opp.TestSessionContextToken))
                     continue;
                 var def = SecretRegistry.TryGetSecret(opp.SecretId);
                 if (def == null || !SecretRegistry.IsSecretAvailable(def))
@@ -147,6 +173,9 @@ namespace SpoilCheck.Observation
 
         public static bool NotifyInstant(string secretId, OpportunityContext ctx)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return false;
+
             if (!ProfileManager.HasLocalGame)
                 return false;
 
@@ -164,7 +193,8 @@ namespace SpoilCheck.Observation
                 SecretId = secretId,
                 Context = ctx ?? new OpportunityContext(),
                 FixedEventCell = ctx?.ResolveFocusCell() ?? IntVec3.Invalid,
-                FixedEventMap = ctx?.ResolveMap()
+                FixedEventMap = ctx?.ResolveMap(),
+                TestSessionContextToken = SpoilCheckTestSessionManager.CurrentContextToken
             };
 
             if (EvaluateOpportunityNow(def, tempOpp, deltaRealtimeSeconds: 0f, isInstant: true))
@@ -184,6 +214,9 @@ namespace SpoilCheck.Observation
 
         public static long OpenOpportunity(string secretId, OpportunityContext ctx)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return 0;
+
             if (!ProfileManager.HasLocalGame)
                 return 0;
 
@@ -198,7 +231,8 @@ namespace SpoilCheck.Observation
                 SecretId = secretId,
                 Context = ctx ?? new OpportunityContext(),
                 FixedEventCell = ctx?.ResolveFocusCell() ?? IntVec3.Invalid,
-                FixedEventMap = ctx?.ResolveMap()
+                FixedEventMap = ctx?.ResolveMap(),
+                TestSessionContextToken = SpoilCheckTestSessionManager.CurrentContextToken
             };
 
             activeByHandle[handle] = opp;
@@ -239,8 +273,13 @@ namespace SpoilCheck.Observation
             if (retakeHandleBySecret.TryGetValue(opp.SecretId, out long retakeH) && retakeH == handle)
                 retakeHandleBySecret.Remove(opp.SecretId);
 
-            // Never send missed opportunity letter if validated, cancelled, or another valid opportunity for same secret is still open
-            if (!opp.WasValidatedThisOpportunity && !opp.IsCancelled && !HasOtherActiveOpportunity(opp.SecretId, excludeHandle: handle))
+            // Never send missed opportunity letter if validated, cancelled, suppressed, mismatched test context,
+            // or another valid opportunity for same secret is still open
+            if (!opp.WasValidatedThisOpportunity &&
+                !opp.IsCancelled &&
+                !SpoilCheckTestSessionManager.IsDiscoverySuppressed &&
+                SpoilCheckTestSessionManager.MatchesCurrentContext(opp.TestSessionContextToken) &&
+                !HasOtherActiveOpportunity(opp.SecretId, excludeHandle: handle))
             {
                 var def = SecretRegistry.TryGetSecret(opp.SecretId);
                 if (def != null)
@@ -271,6 +310,9 @@ namespace SpoilCheck.Observation
         /// </summary>
         public static void UpdateActiveOpportunitiesRealtime()
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
+
             if (!ProfileManager.HasLocalGame)
                 return;
 
@@ -293,6 +335,19 @@ namespace SpoilCheck.Observation
                 var opp = activeList[i];
                 if (opp == null || opp.IsClosed || opp.IsCancelled || opp.WasValidatedThisOpportunity)
                     continue;
+
+                // Defense-in-depth: never let an opportunity created in a test session validate against real profiles
+                if (!SpoilCheckTestSessionManager.MatchesCurrentContext(opp.TestSessionContextToken))
+                {
+                    if (!string.IsNullOrEmpty(opp.TestSessionContextToken))
+                    {
+                        opp.IsCancelled = true;
+                        opp.IsClosed = true;
+                        activeByHandle.Remove(opp.Handle);
+                        activeList.RemoveAt(i);
+                    }
+                    continue;
+                }
 
                 var def = SecretRegistry.TryGetSecret(opp.SecretId);
                 if (def == null || !SecretRegistry.IsSecretAvailable(def))
@@ -669,6 +724,9 @@ namespace SpoilCheck.Observation
 
         private static void TriggerDiscoveryOrSpoiledEncounter(SecretDefinition def, SecretProfile profile, ActiveOpportunity opp, bool isInstant)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed || !SpoilCheckTestSessionManager.MatchesCurrentContext(opp?.TestSessionContextToken))
+                return;
+
             string lockKey = $"{profile.ProfileId}::{def.Id}";
             if (!inFlightDiscoveryLocks.Add(lockKey))
                 return;
@@ -748,6 +806,8 @@ namespace SpoilCheck.Observation
                 }
 
                 ProfileManager.NotifyProfileMutated(profile);
+                if (SpoilCheckTestSessionManager.IsIsolatedSandboxActive)
+                    SpoilCheckTestSessionManager.RecordDiscoveryInCurrentSequence();
 
                 if (Prefs.DevMode)
                     Log.Message($"[SpoilCheck] Discovered secretId='{def.Id}' photoId='{rec.PhotoId ?? "fallback"}' profile='{profile.ProfileId}'");
@@ -770,6 +830,7 @@ namespace SpoilCheck.Observation
             var letter = (ChoiceLetter_SpoilCheckDiscovery)LetterMaker.MakeLetter(letterDef);
             letter.SecretId = def.Id;
             letter.InitialOpportunityHandle = initialOpportunityHandle;
+            letter.IsFromTestSession = SpoilCheckTestSessionManager.IsIsolatedSandboxActive;
             letter.Label = "SpoilCheck_Letter_DiscoveryLabel".Translate(def.GetTranslatedTitle());
             letter.Text = "SpoilCheck_Letter_DiscoveryText".Translate(def.GetTranslatedTitle(), SecretRegistry.GetModDisplayName(def.OwnerModPackageId), rec.FirstEncounterDateLabel);
 
@@ -778,6 +839,8 @@ namespace SpoilCheck.Observation
                 if (map != null && cell.IsValid && cell.InBounds(map))
                     letter.lookTargets = new LookTargets(new GlobalTargetInfo(cell, map));
             }
+            if (letter.IsFromTestSession)
+                SpoilCheckTestSessionManager.TrackTestLetter(letter);
             Find.LetterStack?.ReceiveLetter(letter);
         }
 
@@ -788,6 +851,7 @@ namespace SpoilCheck.Observation
             letter.SecretId = def.Id;
             letter.InitialOpportunityHandle = 0; // Never allow photo retake on spoiled encounter
             letter.IsSpoiledEncounter = true;
+            letter.IsFromTestSession = SpoilCheckTestSessionManager.IsIsolatedSandboxActive;
             letter.Label = "SpoilCheck_Letter_SpoiledEncounterLabel".Translate(def.GetTranslatedTitle());
             letter.Text = "SpoilCheck_Letter_SpoiledEncounterText".Translate(def.GetTranslatedTitle());
 
@@ -796,6 +860,8 @@ namespace SpoilCheck.Observation
                 if (map != null && cell.IsValid && cell.InBounds(map))
                     letter.lookTargets = new LookTargets(new GlobalTargetInfo(cell, map));
             }
+            if (letter.IsFromTestSession)
+                SpoilCheckTestSessionManager.TrackTestLetter(letter);
             Find.LetterStack?.ReceiveLetter(letter);
         }
     }

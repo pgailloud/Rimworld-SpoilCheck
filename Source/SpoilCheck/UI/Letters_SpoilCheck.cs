@@ -12,6 +12,11 @@ namespace SpoilCheck.UI
         public string SecretId;
         public long InitialOpportunityHandle;
         public bool IsSpoiledEncounter;
+        /// <summary>
+        /// True when created inside an isolated SecretTesting session.
+        /// Persisted only so that if a save was accidentally written mid-test, loading in Normal mode purges it cleanly.
+        /// </summary>
+        public bool IsFromTestSession;
 
         public override bool CanShowInLetterStack => true;
 
@@ -61,12 +66,15 @@ namespace SpoilCheck.UI
             base.ExposeData();
             Scribe_Values.Look(ref SecretId, "secretId");
             Scribe_Values.Look(ref IsSpoiledEncounter, "isSpoiledEncounter", false);
+            Scribe_Values.Look(ref IsFromTestSession, "isFromTestSession", false);
             // InitialOpportunityHandle is intentionally runtime-only (not persisted across reload)
         }
     }
 
     public sealed class ChoiceLetter_SpoilCheckMissed : ChoiceLetter
     {
+        public bool IsFromTestSession;
+
         public override bool CanShowInLetterStack => true;
 
         public override IEnumerable<DiaOption> Choices
@@ -79,6 +87,12 @@ namespace SpoilCheck.UI
                 }
                 yield return Option_Close;
             }
+        }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref IsFromTestSession, "isFromTestSession", false);
         }
     }
 }

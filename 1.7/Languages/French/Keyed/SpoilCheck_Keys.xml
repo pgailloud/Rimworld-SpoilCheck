@@ -165,4 +165,14 @@
   <SpoilCheck_Compat_Action_None>Aucune</SpoilCheck_Compat_Action_None>
   <SpoilCheck_Compat_Action_UpdateSpoilCheck>Mettre à jour Spoil Check vers la dernière version.</SpoilCheck_Compat_Action_UpdateSpoilCheck>
   <SpoilCheck_Compat_Action_ContactAuthor>Contacter l'auteur du mod pour mettre à jour son intégration Spoil Check.</SpoilCheck_Compat_Action_ContactAuthor>
+
+  <!-- Mode de test anti-spoiler (GABS / Agents IA) -->
+  <SpoilCheck_Testing_SpoilerAlertTitle>SPOILER ALERT</SpoilCheck_Testing_SpoilerAlertTitle>
+  <SpoilCheck_Testing_SpoilerAlertBody>Des tests automatisés de découvertes secrètes vont démarrer dans un environnement isolé.\nDétournez le regard maintenant pour préserver vos surprises. Aucun mod, titre ni identifiant n'est affiché.</SpoilCheck_Testing_SpoilerAlertBody>
+  <SpoilCheck_Testing_SpoilerAlertCountdown>Démarrage dans {0} s...</SpoilCheck_Testing_SpoilerAlertCountdown>
+  <SpoilCheck_Testing_ReturnNormal>Revenir en mode Normal</SpoilCheck_Testing_ReturnNormal>
+  <SpoilCheck_Testing_ReturnNormalShort>Normal</SpoilCheck_Testing_ReturnNormalShort>
+  <SpoilCheck_Testing_BannerTechnical>Spoil Check — Test technique (anti-spoiler)</SpoilCheck_Testing_BannerTechnical>
+  <SpoilCheck_Testing_BannerSecret>Spoil Check — Test de secrets (isolé)</SpoilCheck_Testing_BannerSecret>
+  <SpoilCheck_Testing_BlockedError>Les actions de découverte sont bloquées tant que la protection anti-spoiler de test est active.</SpoilCheck_Testing_BlockedError>
 </LanguageData>

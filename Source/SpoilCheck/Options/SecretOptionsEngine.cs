@@ -5,6 +5,7 @@ using System.Linq;
 using RimWorld;
 using SpoilCheck.Core;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using UnityEngine;
 using Verse;
 
@@ -126,6 +127,9 @@ namespace SpoilCheck.Options
         /// </summary>
         public static bool TrySetUnlockedValue<T>(string optionId, T value, SecretProfile profile = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return false;
+
             var opt = SecretRegistry.TryGetOption(optionId);
             var target = profile ?? ProfileManager.ActiveGameplayProfile;
             if (opt == null || target == null)
@@ -155,6 +159,9 @@ namespace SpoilCheck.Options
 
         public static void ResetCustomValue(string optionId, SecretProfile profile = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return;
+
             var target = profile ?? ProfileManager.ActiveGameplayProfile;
             if (target == null)
                 return;
@@ -168,6 +175,9 @@ namespace SpoilCheck.Options
         /// </summary>
         public static bool ResetUnlockedOption(string optionId, SecretProfile profile = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return false;
+
             var opt = SecretRegistry.TryGetOption(optionId);
             var target = profile ?? ProfileManager.ActiveGameplayProfile;
             if (opt == null || target == null || !IsOptionUnlocked(opt, target))
@@ -189,6 +199,9 @@ namespace SpoilCheck.Options
         /// </summary>
         public static int ResetUnlockedOptionsForMod(string modPackageId, SecretProfile profile = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return 0;
+
             var target = profile ?? ProfileManager.ActiveGameplayProfile;
             if (target == null || string.IsNullOrWhiteSpace(modPackageId))
                 return 0;
@@ -333,6 +346,9 @@ namespace SpoilCheck.Options
 
         public static int RevealOptionsAsSpoiled(IEnumerable<string> optionIds, SecretProfile profile = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return 0;
+
             var target = profile ?? ProfileManager.ActiveGameplayProfile;
             if (target == null)
                 return 0;

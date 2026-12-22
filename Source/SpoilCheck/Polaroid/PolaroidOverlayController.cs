@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using SpoilCheck.Core;
 using SpoilCheck.Photo;
+using SpoilCheck.Testing;
 using SpoilCheck.UI;
 using UnityEngine;
 using Verse;
@@ -47,6 +48,7 @@ namespace SpoilCheck.Polaroid
         public Vector2 FixedOriginGuiPos;
         public float RandomRotationDeg;
         public Action OnCompleted;
+        public string TestSessionContextToken;
     }
 
     [StaticConstructorOnStartup]
@@ -74,6 +76,12 @@ namespace SpoilCheck.Polaroid
 
         public static void EnqueueDiscovery(SecretDefinition def, SecretRecord rec, OpportunityContext ctx, Action onCompleted = null)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+            {
+                onCompleted?.Invoke();
+                return;
+            }
+
             var settings = SpoilCheckMod.Settings;
             if (settings != null && !settings.EnablePolaroidAnimation)
             {
@@ -90,7 +98,8 @@ namespace SpoilCheck.Polaroid
                 PhotoId = rec?.PhotoId,
                 FixedOriginGuiPos = origin,
                 RandomRotationDeg = UnityEngine.Random.Range(-4.2f, 4.2f),
-                OnCompleted = onCompleted
+                OnCompleted = onCompleted,
+                TestSessionContextToken = SpoilCheckTestSessionManager.CurrentContextToken
             };
             queue.Enqueue(req);
         }
@@ -104,6 +113,13 @@ namespace SpoilCheck.Polaroid
 
         public static void UpdateRealtime()
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+            {
+                if (current != null || queue.Count > 0)
+                    ResetRuntimeState();
+                return;
+            }
+
             float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
             if (buttonBounceTimer > 0f)
                 buttonBounceTimer = Mathf.Max(0f, buttonBounceTimer - dt * 2.5f);
@@ -112,11 +128,26 @@ namespace SpoilCheck.Polaroid
             if (settings != null && !settings.PlayAnimationWhilePaused && Find.TickManager != null && Find.TickManager.Paused)
                 return;
 
+            if (current != null && !SpoilCheckTestSessionManager.MatchesCurrentContext(current.TestSessionContextToken))
+            {
+                current = null;
+                elapsed = 0f;
+                activeTex = null;
+            }
+
             if (current == null)
             {
-                if (queue.Count == 0)
+                while (queue.Count > 0)
+                {
+                    var next = queue.Dequeue();
+                    if (next != null && SpoilCheckTestSessionManager.MatchesCurrentContext(next.TestSessionContextToken))
+                    {
+                        current = next;
+                        break;
+                    }
+                }
+                if (current == null)
                     return;
-                current = queue.Dequeue();
                 elapsed = 0f;
                 shutterPlayed = false;
                 paperPlayed = false;
@@ -160,7 +191,7 @@ namespace SpoilCheck.Polaroid
 
         public static void OnGUI()
         {
-            if (current == null)
+            if (current == null || SpoilCheckTestSessionManager.IsDiscoverySuppressed)
                 return;
 
             var settings = SpoilCheckMod.Settings;

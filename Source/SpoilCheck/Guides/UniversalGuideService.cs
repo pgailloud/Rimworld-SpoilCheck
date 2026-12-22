@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using SpoilCheck.Core;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using Verse;
 
 namespace SpoilCheck.Guides
@@ -105,6 +106,12 @@ namespace SpoilCheck.Guides
         public static bool TryConsumeGuideForHint(string secretId, out string errorKey)
         {
             errorKey = null;
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+            {
+                errorKey = "SpoilCheck_Testing_BlockedError";
+                return false;
+            }
+
             if (!ProfileManager.HasLocalGame)
             {
                 errorKey = "SpoilCheck_GuideError_NoActiveGame";
@@ -179,6 +186,9 @@ namespace SpoilCheck.Guides
 
         public static bool MarkSpoiledVoluntarily(string secretId, SecretProfile profile)
         {
+            if (SpoilCheckTestSessionManager.IsDiscoverySuppressed)
+                return false;
+
             if (profile == null || string.IsNullOrEmpty(secretId))
                 return false;
 

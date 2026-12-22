@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using SpoilCheck.Profiles;
+using SpoilCheck.Testing;
 using UnityEngine;
 using Verse;
 
@@ -22,7 +23,81 @@ namespace SpoilCheck.Photo
         private static readonly Dictionary<string, Texture2D> thumbCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private static Texture2D neutralPlaceholder;
 
-        public static string PhotosDir => ProfileManager.PhotosFolder;
+        public static string PhotosDir =>
+            SpoilCheckTestSessionManager.IsIsolatedSandboxActive && !string.IsNullOrEmpty(SpoilCheckTestSessionManager.IsolatedPhotosFolder)
+                ? SpoilCheckTestSessionManager.IsolatedPhotosFolder
+                : ProfileManager.PhotosFolder;
+
+        /// <summary>
+        /// Releases cached textures and deletes a temporary SecretTesting photo directory.
+        /// Never touches real player photographs in ProfileManager.PhotosFolder.
+        /// </summary>
+        public static void CleanupTestSessionPhotos(string testFolder)
+        {
+            if (string.IsNullOrEmpty(testFolder))
+                return;
+
+            try
+            {
+                string fullTest = Path.GetFullPath(testFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string fullReal = Path.GetFullPath(ProfileManager.PhotosFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(fullTest, fullReal, StringComparison.OrdinalIgnoreCase) ||
+                    !Path.GetFileName(fullTest).StartsWith(SpoilCheckTestSessionManager.TestPhotoDirPrefix, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                if (Directory.Exists(fullTest))
+                {
+                    var files = Directory.GetFiles(fullTest, "*.png", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string name = Path.GetFileNameWithoutExtension(files[i]);
+                        if (name.EndsWith("_thumb", StringComparison.OrdinalIgnoreCase))
+                            name = name.Substring(0, name.Length - "_thumb".Length);
+                        InvalidateCache(name);
+                    }
+                    Directory.Delete(fullTest, recursive: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[SpoilCheck] Could not clean up test session photo directory '{testFolder}': {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Startup crash-recovery cleanup: removes any orphaned _TestSession_* subdirectories under Photos/.
+        /// </summary>
+        public static int CleanupOrphanedTestFolders()
+        {
+            int removed = 0;
+            try
+            {
+                string root = ProfileManager.PhotosFolder;
+                if (!Directory.Exists(root))
+                    return 0;
+
+                var dirs = Directory.GetDirectories(root, SpoilCheckTestSessionManager.TestPhotoDirPrefix + "*", SearchOption.TopDirectoryOnly);
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    try
+                    {
+                        Directory.Delete(dirs[i], recursive: true);
+                        removed++;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warning($"[SpoilCheck] Could not delete orphaned test photo folder '{dirs[i]}': {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[SpoilCheck] Orphaned test photo folder scan failed: {ex.Message}");
+            }
+            return removed;
+        }
 
         public static string GetFullPath(string photoId)
         {

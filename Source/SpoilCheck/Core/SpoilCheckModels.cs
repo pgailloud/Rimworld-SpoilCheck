@@ -259,6 +259,12 @@ namespace SpoilCheck.Core
             return count;
         }
 
+        internal void RemoveRecordForQA(string secretId)
+        {
+            if (!string.IsNullOrEmpty(secretId))
+                recordsById.Remove(secretId);
+        }
+
         public void ExposeData()
         {
             Scribe_Values.Look(ref ProfileId, "profileId");
@@ -399,5 +405,10 @@ namespace SpoilCheck.Core
         public bool IsClosed;
         public int CustomPredicateErrorCount;
         public bool CustomPredicateDisabled;
+        /// <summary>
+        /// Anti-spoiler test session context token (null in Normal mode, "sessionId:seq" in SecretTestingActive).
+        /// Prevents opportunities created during a test session from ever contaminating real profiles after closure.
+        /// </summary>
+        public string TestSessionContextToken;
     }
 }

@@ -5,6 +5,7 @@ using RimWorld;
 using SpoilCheck.Core;
 using SpoilCheck.Options;
 using SpoilCheck.Photo;
+using SpoilCheck.Testing;
 using UnityEngine;
 using Verse;
 
@@ -42,12 +43,30 @@ namespace SpoilCheck.Profiles
 
         public static GameComponent_SpoilCheck LocalGameComponent => Current.Game?.GetComponent<GameComponent_SpoilCheck>();
 
-        public static SecretProfile LocalProfile => LocalGameComponent?.LocalProfile;
+        /// <summary>Real persisted colony profile (never redirected to an isolated test sandbox).</summary>
+        public static SecretProfile RealLocalProfile => LocalGameComponent?.LocalProfile;
+
+        /// <summary>Real persisted global profile (never redirected to an isolated test sandbox).</summary>
+        public static SecretProfile RealGlobalProfile
+        {
+            get
+            {
+                EnsureGlobalLoaded();
+                return globalProfile;
+            }
+        }
+
+        public static SecretProfile LocalProfile =>
+            SpoilCheckTestSessionManager.IsIsolatedSandboxActive
+                ? SpoilCheckTestSessionManager.IsolatedLocalProfile
+                : LocalGameComponent?.LocalProfile;
 
         public static SecretProfile GlobalProfile
         {
             get
             {
+                if (SpoilCheckTestSessionManager.IsIsolatedSandboxActive)
+                    return SpoilCheckTestSessionManager.IsolatedGlobalProfile;
                 EnsureGlobalLoaded();
                 return globalProfile;
             }
@@ -143,7 +162,8 @@ namespace SpoilCheck.Profiles
 
         public static void SaveGlobalProfile()
         {
-            if (globalProfile == null)
+            // Never overwrite GlobalProfile.xml from an isolated SecretTesting sandbox
+            if (SpoilCheckTestSessionManager.IsIsolatedSandboxActive || globalProfile == null)
                 return;
             try
             {
@@ -166,7 +186,7 @@ namespace SpoilCheck.Profiles
 
         public static void NotifyProfileMutated(SecretProfile profile)
         {
-            if (profile != null && profile.IsGlobal)
+            if (profile != null && profile.IsGlobal && !SpoilCheckTestSessionManager.IsIsolatedProfile(profile))
                 SaveGlobalProfile();
             OnProfilesChanged?.Invoke();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
@@ -382,6 +402,7 @@ namespace SpoilCheck.Profiles
             LocalProfile.ProfileName = ResolveDefaultColonyProfileName();
             Observation.ObservationManager.ResetRuntimeState();
             Polaroid.PolaroidOverlayController.ResetRuntimeState();
+            SpoilCheckTestSessionManager.OnGameLoadedOrStarted();
             ProfileManager.ResetViewedProfileToActive();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
         }
@@ -392,6 +413,7 @@ namespace SpoilCheck.Profiles
             EnsureLocalProfileInitialized();
             Observation.ObservationManager.ResetRuntimeState();
             Polaroid.PolaroidOverlayController.ResetRuntimeState();
+            SpoilCheckTestSessionManager.OnGameLoadedOrStarted();
             ProfileManager.ResetViewedProfileToActive();
             SecretOptionsEngine.NotifyEffectiveOptionsChanged();
         }
