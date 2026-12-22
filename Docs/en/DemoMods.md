@@ -1,6 +1,6 @@
 # Demo Mods & Source Code Access — Spoil Check
 
-The three **Spoil Check** demonstration mods are intentionally **excluded from the Steam Workshop player package** so they never clutter normal colonies. They are freely available on the public GitHub repository with pre-compiled RimWorld 1.7 DLLs.
+The three **Spoil Check** demonstration mods — as well as developer resources (`Source/`, `PublicBridge/`, and `Docs/`) — are intentionally **excluded from the Steam Workshop player package** to keep player installs clean and lightweight. All of these resources are freely available on the public GitHub repository under the MIT License, with pre-compiled RimWorld 1.7 DLLs for the three demo mods.
 
 ---
 
@@ -107,7 +107,7 @@ RimWorld/
   ```powershell
   dotnet build Source/SpoilCheck/SpoilCheck.csproj -c Release -p:RimWorldDir="C:\path\to\RimWorld"
   ```
-- To integrate Spoil Check into your own mod, you do **not** need `SpoilCheck.dll` or the framework source: copying `PublicBridge/SpoilCheckBridge.cs` alone is sufficient. See the [Quick Start Guide](QuickStart.md) and [XML Manifest & Shared Generator](Manifest_And_Generator.md).
+- To integrate Spoil Check into your own mod, you do **not** need `SpoilCheck.dll` or the framework source: fetch `PublicBridge/SpoilCheckBridge.cs` from GitHub (preferring a published Git tag when available), commit a copy into your own mod repository, and never reference a Steam Workshop folder. See the [Quick Start Guide](QuickStart.md) and [XML Manifest & Shared Generator](Manifest_And_Generator.md).
 
 ### Reminder: Keep Integration Optional
 

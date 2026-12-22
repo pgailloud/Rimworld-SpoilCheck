@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$RimWorldDir = $env:RIMWORLD_DIR,
     [string]$OutputRoot = "",
@@ -7,6 +7,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
@@ -24,14 +26,14 @@ if ($packageId -ne "Laurient.SpoilCheck") {
     throw "Unexpected packageId in About/About.xml: '$packageId' (expected 'Laurient.SpoilCheck')."
 }
 
-Write-Host "=== Building Spoil Check v$modVersion distributable archives ===" -ForegroundColor Cyan
+Write-Host "=== Building Spoil Check v$modVersion distributable archives (Player/Dev split + Post-ZIP verification) ===" -ForegroundColor Cyan
 
 if (-not $SkipBuild) {
     if ([string]::IsNullOrWhiteSpace($RimWorldDir)) {
         throw "Provide -RimWorldDir <path> or set the RIMWORLD_DIR environment variable (or pass -SkipBuild)."
     }
 
-    Write-Host "[1/6] Cleaning stale PDBs and building Release assemblies (without SPOILCHECK_QA)..." -ForegroundColor Yellow
+    Write-Host "[1/7] Cleaning stale PDBs and building Release assemblies (without SPOILCHECK_QA)..." -ForegroundColor Yellow
     Get-ChildItem -Path (Join-Path $repoRoot "1.7"), (Join-Path $repoRoot "DemoMods") -Recurse -Filter "*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force
 
     $buildProjects = @(
@@ -52,17 +54,20 @@ $mainZipPath = Join-Path $OutputRoot "SpoilCheck-$modVersion.zip"
 $demoStageDir = Join-Path $OutputRoot "SpoilCheck-DemoMods"
 $demoZipPath = Join-Path $OutputRoot "SpoilCheck-DemoMods-$modVersion.zip"
 
-function Copy-RelFile([string]$srcRoot, [string]$dstRoot, [string]$relPath) {
-    $src = Join-Path $srcRoot $relPath
-    if (-not (Test-Path $src)) {
-        throw "Required release file missing: $relPath"
+function Copy-RelFile([string]$srcRoot, [string]$dstRoot, [string]$srcRelPath, [string]$dstRelPath = "") {
+    if ([string]::IsNullOrWhiteSpace($dstRelPath)) {
+        $dstRelPath = $srcRelPath
     }
-    $dst = Join-Path $dstRoot $relPath
+    $src = Join-Path $srcRoot $srcRelPath
+    if (-not (Test-Path $src)) {
+        throw "Required release file missing: $srcRelPath"
+    }
+    $dst = Join-Path $dstRoot $dstRelPath
     New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
     Copy-Item -Path $src -Destination $dst -Force
 }
 
-function Copy-RelDirFiltered([string]$srcBase, [string]$dstBase, [string]$relDir, [string[]]$excludeFileNames = @(), [string[]]$excludeExtensions = @(".pdb"), [string[]]$excludeDirNames = @("bin", "obj")) {
+function Copy-RelDirFiltered([string]$srcBase, [string]$dstBase, [string]$relDir, [string[]]$excludeFileNames = @(), [string[]]$excludeExtensions = @(".pdb", ".user"), [string[]]$excludeDirNames = @("bin", "obj")) {
     $srcRoot = Join-Path $srcBase $relDir
     if (-not (Test-Path $srcRoot)) {
         throw "Required release directory missing: $relDir"
@@ -126,9 +131,12 @@ function Test-XmlValidity([string]$rootDir) {
 }
 
 function Test-TextAndLinksHygiene([string]$rootDir, [bool]$auditLinks) {
-    # 1. Check no .pdb, bin, obj, or stray RimBridgeServer.Sdk.dll
+    # 1. Check no .pdb, .user, .cs (dev sources), bin, obj, or stray RimBridgeServer.Sdk.dll
     $badFiles = Get-ChildItem -Path $rootDir -Recurse -File | Where-Object {
         $_.Extension -ieq ".pdb" -or
+        $_.Extension -ieq ".user" -or
+        $_.Extension -ieq ".cs" -or
+        $_.Extension -ieq ".csproj" -or
         $_.Name -ieq "RimBridgeServer.Sdk.dll" -or
         $_.Name -ieq "SpoilCheckDebugTestRunner.cs" -or
         $_.FullName -match '[\\/](bin|obj)[\\/]'
@@ -137,13 +145,13 @@ function Test-TextAndLinksHygiene([string]$rootDir, [bool]$auditLinks) {
         throw "Hygiene failure in ${rootDir}: disallowed build/dev artifacts found -> $($badFiles.FullName -join ', ')"
     }
 
-    # 2. Check no personal local paths or placeholders leaked into staged text files
+    # 2. Check no personal local paths, Forgejo URLs, or placeholders leaked into staged text files
     $leaks = Get-ChildItem -Path $rootDir -Recurse -File | Where-Object {
-        $_.Extension -in @(".cs", ".csproj", ".xml", ".md", ".txt", ".json")
-    } | Select-String -Pattern 'F:\\|C:\\Users\\|/Users/|/home/|pgailloud\.ch|<GITHUB_ACCOUNT>|<COMPTE-GITHUB>'
+        $_.Extension -in @(".xml", ".md", ".txt", ".json")
+    } | Select-String -Pattern 'F:\\|C:\\Users\\|/Users/|/home/|pgailloud\.ch|forgejo|<GITHUB_ACCOUNT>|<COMPTE-GITHUB>'
     if ($leaks) {
         $leakList = ($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }) -join "`n"
-        throw "Text hygiene failure in ${rootDir}: local/private path or placeholder detected:`n$leakList"
+        throw "Text hygiene failure in ${rootDir}: local/private path, Forgejo ref, or placeholder detected:`n$leakList"
     }
 
     # 3. Verify zero broken relative Markdown links inside staged package
@@ -199,28 +207,215 @@ function Test-TextAndLinksHygiene([string]$rootDir, [bool]$auditLinks) {
     }
 }
 
-# --- Stage 1: Main Framework Package (dist/SpoilCheck/) ---
-Write-Host "[2/6] Staging main framework package at $mainStageDir ..." -ForegroundColor Yellow
+function Test-MainPackageLayout([string]$rootDir) {
+    $forbiddenMainPaths = @(
+        "Source", "PublicBridge", "Docs",
+        "DemoMods", "Examples", "Tests", "Tools",
+        "Spoilers", "bin", "obj", ".testdata", ".git", "_art_raw", "_scratch", "TEST_RESULTS.md"
+    )
+    foreach ($fp in $forbiddenMainPaths) {
+        if (Test-Path (Join-Path $rootDir $fp)) {
+            throw "Layout failure: forbidden path found in player package: $fp"
+        }
+    }
+
+    $allowedTopLevel = @("1.7", "About", "LICENSE", "LoadFolders.xml", "README.md") | Sort-Object
+    $actualTopLevel = @(Get-ChildItem -Path $rootDir -Force | Select-Object -ExpandProperty Name | Sort-Object)
+    $topDiff = Compare-Object -ReferenceObject $allowedTopLevel -DifferenceObject $actualTopLevel
+    if ($topDiff) {
+        throw "Layout failure in ${rootDir}: top-level entries do not match allow-list! Expected=[$($allowedTopLevel -join ', ')] Actual=[$($actualTopLevel -join ', ')]"
+    }
+
+    $requiredRuntimeFiles = @(
+        "About\About.xml",
+        "About\Preview.png",
+        "About\ModIcon.png",
+        "1.7\Assemblies\SpoilCheck.dll",
+        "1.7\BridgeTools\SpoilCheck.BridgeTools.dll",
+        "LoadFolders.xml",
+        "LICENSE",
+        "README.md"
+    )
+    foreach ($rf in $requiredRuntimeFiles) {
+        if (-not (Test-Path (Join-Path $rootDir $rf))) {
+            throw "Layout failure in ${rootDir}: required runtime file missing -> $rf"
+        }
+    }
+}
+
+function Test-DemoPackageLayout([string]$rootDir, [string[]]$demoNames) {
+    if (Test-Path (Join-Path $rootDir "SpoilCheck")) {
+        throw "Layout failure: demo package must NOT embed a copy of the SpoilCheck framework!"
+    }
+    $actualTopLevel = @(Get-ChildItem -Path $rootDir -Force | Select-Object -ExpandProperty Name | Sort-Object)
+    $expectedTopLevel = @($demoNames | Sort-Object)
+    $topDiff = Compare-Object -ReferenceObject $expectedTopLevel -DifferenceObject $actualTopLevel
+    if ($topDiff) {
+        throw "Layout failure in ${rootDir}: demo top-level folders mismatch! Expected=[$($expectedTopLevel -join ', ')] Actual=[$($actualTopLevel -join ', ')]"
+    }
+
+    foreach ($dm in $demoNames) {
+        foreach ($forbiddenDemoSub in @("Source", "Spoilers", "PublicBridge", "Docs", "bin", "obj")) {
+            if (Test-Path (Join-Path $rootDir "$dm\$forbiddenDemoSub")) {
+                throw "Layout failure: forbidden folder '$forbiddenDemoSub' found in demo package '$dm'"
+            }
+        }
+        $dllMatches = Get-ChildItem -Path (Join-Path $rootDir "$dm\1.7\Assemblies") -Filter "*.dll" -ErrorAction SilentlyContinue
+        if (-not $dllMatches) {
+            throw "Layout failure: demo mod '$dm' is missing its compiled 1.7 assembly!"
+        }
+    }
+}
+
+function Get-RelativeFileHashMap([string]$baseDir) {
+    $map = @{}
+    Get-ChildItem -Path $baseDir -Recurse -File | ForEach-Object {
+        $rel = $_.FullName.Substring($baseDir.Length).TrimStart('\', '/') -replace '\\', '/'
+        $map[$rel] = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash
+    }
+    return $map
+}
+
+function Test-ZipArchivePostCreation(
+    [string]$zipPath,
+    [string]$stageDir,
+    [string]$archiveRootSubdir,
+    [string[]]$expectedRoots,
+    [bool]$isMainPackage,
+    [string[]]$demoNames
+) {
+    if (-not (Test-Path $zipPath)) {
+        throw "Post-ZIP verification failed: archive does not exist -> $zipPath"
+    }
+
+    # 1. Reopen ZIP directly, verify integrity, root prefixes, and detect duplicate entries
+    $seenEntries = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $fileEntryCount = 0
+    $observedRoots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $norm = $entry.FullName -replace '\\', '/'
+            if (-not $seenEntries.Add($norm)) {
+                throw "Post-ZIP verification failed ($zipPath): duplicate ZIP entry detected -> $norm"
+            }
+            $firstSeg = ($norm -split '/')[0]
+            if (-not [string]::IsNullOrWhiteSpace($firstSeg)) {
+                $null = $observedRoots.Add($firstSeg)
+                if ($expectedRoots -notcontains $firstSeg) {
+                    throw "Post-ZIP verification failed ($zipPath): unexpected root entry '$firstSeg' (entry: $norm)"
+                }
+            }
+            if (-not $norm.EndsWith('/')) {
+                $fileEntryCount++
+            }
+        }
+    }
+    finally {
+        $zip.Dispose()
+    }
+
+    if ($fileEntryCount -eq 0) {
+        throw "Post-ZIP verification failed ($zipPath): archive contains zero files!"
+    }
+    foreach ($reqRoot in $expectedRoots) {
+        if (-not $observedRoots.Contains($reqRoot)) {
+            throw "Post-ZIP verification failed ($zipPath): expected root folder '$reqRoot' missing from archive!"
+        }
+    }
+
+    # 2. Extract to isolated temp directory and verify exact parity (file list + per-file SHA-256 + layout + XML + text/links + DLL binary hygiene)
+    $tempExtract = Join-Path ([System.IO.Path]::GetTempPath()) ("SpoilCheck_ZipAudit_" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $tempExtract -Force | Out-Null
+    try {
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $tempExtract)
+
+        $extractedCompareRoot = if ([string]::IsNullOrWhiteSpace($archiveRootSubdir)) {
+            $tempExtract
+        }
+        else {
+            Join-Path $tempExtract $archiveRootSubdir
+        }
+        if (-not (Test-Path $extractedCompareRoot)) {
+            throw "Post-ZIP verification failed ($zipPath): extracted root '$archiveRootSubdir' not found!"
+        }
+
+        $stagedMap = Get-RelativeFileHashMap $stageDir
+        $extractedMap = Get-RelativeFileHashMap $extractedCompareRoot
+
+        $missingFiles = @($stagedMap.Keys | Where-Object { -not $extractedMap.ContainsKey($_) } | Sort-Object)
+        $extraFiles = @($extractedMap.Keys | Where-Object { -not $stagedMap.ContainsKey($_) } | Sort-Object)
+        if ($missingFiles.Count -gt 0) {
+            throw "Post-ZIP verification failed ($zipPath): $($missingFiles.Count) staged file(s) missing from ZIP -> $($missingFiles -join ', ')"
+        }
+        if ($extraFiles.Count -gt 0) {
+            throw "Post-ZIP verification failed ($zipPath): $($extraFiles.Count) extra file(s) present in ZIP -> $($extraFiles -join ', ')"
+        }
+        if ($fileEntryCount -ne $stagedMap.Count) {
+            throw "Post-ZIP verification failed ($zipPath): ZIP file entry count ($fileEntryCount) != staged file count ($($stagedMap.Count))"
+        }
+
+        $hashMismatches = New-Object System.Collections.Generic.List[string]
+        foreach ($rel in ($stagedMap.Keys | Sort-Object)) {
+            if ($stagedMap[$rel] -ne $extractedMap[$rel]) {
+                $hashMismatches.Add("$rel (staged=$($stagedMap[$rel]) vs zip=$($extractedMap[$rel]))")
+            }
+        }
+        if ($hashMismatches.Count -gt 0) {
+            throw "Post-ZIP verification failed ($zipPath): SHA-256 mismatch on extracted file(s):`n$($hashMismatches -join "`n")"
+        }
+
+        if ($isMainPackage) {
+            Test-MainPackageLayout $extractedCompareRoot
+            Test-XmlValidity $extractedCompareRoot
+            Test-TextAndLinksHygiene $extractedCompareRoot $true
+            Test-BinaryHygiene $extractedCompareRoot $true
+        }
+        else {
+            Test-DemoPackageLayout $extractedCompareRoot $demoNames
+            Test-XmlValidity $extractedCompareRoot
+            Test-TextAndLinksHygiene $extractedCompareRoot $false
+            Test-BinaryHygiene $extractedCompareRoot $false
+        }
+    }
+    finally {
+        if (Test-Path $tempExtract) {
+            Remove-Item -Path $tempExtract -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# --- Stage 1: Player Framework Package (dist/SpoilCheck/) — Explicit Runtime Allow-List ---
+Write-Host "[2/7] Staging player framework package (explicit allow-list) at $mainStageDir ..." -ForegroundColor Yellow
 if (Test-Path $mainStageDir) { Remove-Item $mainStageDir -Recurse -Force }
 if (Test-Path $mainZipPath) { Remove-Item $mainZipPath -Force }
 New-Item -ItemType Directory -Path $mainStageDir -Force | Out-Null
 
+# Root & About files
 Copy-RelFile $repoRoot $mainStageDir "About\About.xml"
 Copy-RelFile $repoRoot $mainStageDir "About\Preview.png"
 Copy-RelFile $repoRoot $mainStageDir "About\ModIcon.png"
 Copy-RelFile $repoRoot $mainStageDir "LoadFolders.xml"
 Copy-RelFile $repoRoot $mainStageDir "LICENSE"
-Copy-RelFile $repoRoot $mainStageDir "README.md"
+Copy-RelFile $repoRoot $mainStageDir "Docs\Distribution\README_Player.md" "README.md"
 
-Copy-RelDirFiltered $repoRoot $mainStageDir "1.7" -excludeFileNames @("RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb")
-Copy-RelFile $repoRoot $mainStageDir "PublicBridge\SpoilCheckBridge.cs"
-Copy-RelDirFiltered $repoRoot $mainStageDir "Source\SpoilCheck" -excludeFileNames @("SpoilCheckDebugTestRunner.cs") -excludeExtensions @(".pdb", ".user")
-Copy-RelDirFiltered $repoRoot $mainStageDir "Source\SpoilCheck.BridgeTools" -excludeExtensions @(".pdb", ".user")
-Copy-RelDirFiltered $repoRoot $mainStageDir "Docs\en"
-Copy-RelDirFiltered $repoRoot $mainStageDir "Docs\fr"
+# Explicit allow-list of RimWorld 1.7 runtime folders (keeps 1.7/Assemblies & 1.7/BridgeTools, excludes Source/, PublicBridge/, Docs/)
+$allowedRuntimeSubdirs = @(
+    "1.7\Assemblies",
+    "1.7\BridgeTools",
+    "1.7\Defs",
+    "1.7\Languages",
+    "1.7\Patches",
+    "1.7\Sounds",
+    "1.7\Textures"
+)
+foreach ($rsub in $allowedRuntimeSubdirs) {
+    Copy-RelDirFiltered $repoRoot $mainStageDir $rsub -excludeFileNames @("RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb", ".user")
+}
 
 # --- Stage 2: Independent Demo Mods Package (dist/SpoilCheck-DemoMods/) ---
-Write-Host "[3/6] Staging independent demo mods package at $demoStageDir ..." -ForegroundColor Yellow
+Write-Host "[3/7] Staging independent demo mods package at $demoStageDir ..." -ForegroundColor Yellow
 if (Test-Path $demoStageDir) { Remove-Item $demoStageDir -Recurse -Force }
 if (Test-Path $demoZipPath) { Remove-Item $demoZipPath -Force }
 New-Item -ItemType Directory -Path $demoStageDir -Force | Out-Null
@@ -232,42 +427,33 @@ foreach ($dm in $demoModNames) {
     New-Item -ItemType Directory -Path $dmDst -Force | Out-Null
     Copy-RelFile $dmSrc $dmDst "About\About.xml"
     Copy-RelFile $dmSrc $dmDst "LoadFolders.xml"
-    Copy-RelDirFiltered $dmSrc $dmDst "1.7" -excludeFileNames @("SpoilCheck.dll", "RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb")
+    Copy-RelDirFiltered $dmSrc $dmDst "1.7" -excludeFileNames @("SpoilCheck.dll", "RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb", ".user")
 }
 
-# --- Stage 3: Full Automated Hygiene, Binary, XML & Link Audits ---
-Write-Host "[4/6] Running strict hygiene, binary (ASCII/UTF-16), XML & link audits on main package..." -ForegroundColor Yellow
-$forbiddenMainPaths = @("DemoMods", "Examples", "Tests", "Tools", ".testdata", ".git", "_art_raw", "_scratch", "TEST_RESULTS.md")
-foreach ($fp in $forbiddenMainPaths) {
-    if (Test-Path (Join-Path $mainStageDir $fp)) {
-        throw "Hygiene failure: forbidden path found in main package: $fp"
-    }
-}
+# --- Stage 3: Pre-ZIP Audits on Staged Folders ---
+Write-Host "[4/7] Running pre-ZIP layout, XML, text/link & binary (ASCII/UTF-16) audits on player package..." -ForegroundColor Yellow
+Test-MainPackageLayout $mainStageDir
 Test-XmlValidity $mainStageDir
 Test-TextAndLinksHygiene $mainStageDir $true
 Test-BinaryHygiene $mainStageDir $true
 
-Write-Host "[5/6] Running strict hygiene, binary (ASCII/UTF-16) & XML audits on demo mods package..." -ForegroundColor Yellow
-if (Test-Path (Join-Path $demoStageDir "SpoilCheck")) {
-    throw "Hygiene failure: demo package must NOT embed a copy of the SpoilCheck framework!"
-}
-foreach ($dm in $demoModNames) {
-    foreach ($forbiddenDemoSub in @("Source", "Spoilers", "bin", "obj")) {
-        if (Test-Path (Join-Path $demoStageDir "$dm\$forbiddenDemoSub")) {
-            throw "Hygiene failure: forbidden folder '$forbiddenDemoSub' found in demo package '$dm'"
-        }
-    }
-}
+Write-Host "[5/7] Running pre-ZIP layout, XML, text & binary (ASCII/UTF-16) audits on demo mods package..." -ForegroundColor Yellow
+Test-DemoPackageLayout $demoStageDir $demoModNames
 Test-XmlValidity $demoStageDir
 Test-TextAndLinksHygiene $demoStageDir $false
 Test-BinaryHygiene $demoStageDir $false
 
-# --- Stage 4: Create ZIP archives and compute SHA-256 checksums ---
-Write-Host "[6/6] Creating ZIP archives and computing SHA-256 hashes..." -ForegroundColor Yellow
+# --- Stage 4: Create ZIP Archives ---
+Write-Host "[6/7] Creating ZIP archives..." -ForegroundColor Yellow
 Compress-Archive -Path $mainStageDir -DestinationPath $mainZipPath -CompressionLevel Optimal -Force
 # DemoMods ZIP has the three mod folders directly at archive root (extract directly into RimWorld/Mods/)
 $demoTopFolders = $demoModNames | ForEach-Object { Join-Path $demoStageDir $_ }
 Compress-Archive -Path $demoTopFolders -DestinationPath $demoZipPath -CompressionLevel Optimal -Force
+
+# --- Stage 5: Post-ZIP Reopen, Extract, SHA-256 Parity & Full Re-Audit ---
+Write-Host "[7/7] Reopening and verifying BOTH produced ZIP archives (integrity, tree, per-file SHA-256, XML, links, DLL hygiene)..." -ForegroundColor Yellow
+Test-ZipArchivePostCreation -zipPath $mainZipPath -stageDir $mainStageDir -archiveRootSubdir "SpoilCheck" -expectedRoots @("SpoilCheck") -isMainPackage $true -demoNames $demoModNames
+Test-ZipArchivePostCreation -zipPath $demoZipPath -stageDir $demoStageDir -archiveRootSubdir "" -expectedRoots $demoModNames -isMainPackage $false -demoNames $demoModNames
 
 $mainFiles = (Get-ChildItem -Path $mainStageDir -Recurse -File).Count
 $demoFiles = (Get-ChildItem -Path $demoStageDir -Recurse -File).Count
@@ -276,5 +462,6 @@ $demoSize = (Get-Item $demoZipPath).Length
 $mainHash = (Get-FileHash -Path $mainZipPath -Algorithm SHA256).Hash
 $demoHash = (Get-FileHash -Path $demoZipPath -Algorithm SHA256).Hash
 
+Write-Host "POST-ZIP AUDIT PASSED: All file lists, per-file SHA-256 hashes, XML files, links, and Release DLLs verified inside both ZIPs." -ForegroundColor Cyan
 Write-Host "SUCCESS: Main package     -> $mainZipPath ($mainFiles files, $mainSize bytes, SHA256=$mainHash)" -ForegroundColor Green
 Write-Host "SUCCESS: DemoMods package -> $demoZipPath ($demoFiles files, $demoSize bytes, SHA256=$demoHash)" -ForegroundColor Green

@@ -51,10 +51,14 @@ The three fictional demonstration mods (`SpoilCheckDemoAlpha`, `SpoilCheckDemoBe
 
 ## For Modders / Pour les moddeurs
 
-- **Standalone zero-reference public bridge:** [`PublicBridge/SpoilCheckBridge.cs`](PublicBridge/SpoilCheckBridge.cs) ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs)) — copy into your mod; never reference `SpoilCheck.dll`. The public bridge is designed to remain lightweight and safely inactive when Spoil Check is not installed.
+> **Player vs. Developer distribution:** The Steam Workshop player installation and `SpoilCheck-1.1.2.zip` contain **only the runtime mod** (`About/`, `1.7/`, `LoadFolders.xml`, `LICENSE`, and a concise player `README.md`). All developer resources (`Source/`, `PublicBridge/`, `Docs/`, `Tools/`, `Examples/`, `DemoMods/`, `Tests/`) are hosted publicly here on GitHub under the MIT License.
+
+- **Standalone zero-reference public bridge:** [`PublicBridge/SpoilCheckBridge.cs`](PublicBridge/SpoilCheckBridge.cs) ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs)) — copy into your own mod repository (preferring a published Git tag when available; never point a `.csproj` at a Steam Workshop folder) and never reference `SpoilCheck.dll`. The public bridge stays lightweight and safely inactive when Spoil Check is not installed.
 - **Optional dependency declaration (`About/About.xml`):** add `<li>Laurient.SpoilCheck</li>` to `<loadAfter>` only (preserving all existing entries) — never to `<modDependencies>` and never as a Required Item on Steam Workshop.
-- **Optional GABS / RimBridgeServer companion:** `1.7/BridgeTools/SpoilCheck.BridgeTools.dll` (anti-spoiler automated testing modes for AI agents; zero dependency inside `SpoilCheck.dll`).
-- **Developer tools, examples, demo mods & QA suite** (hosted on GitHub, excluded from the Steam Workshop player package):
+- **Optional GABS / RimBridgeServer runtime companion:** `1.7/BridgeTools/SpoilCheck.BridgeTools.dll` (included in the player distribution; provides anti-spoiler automated testing modes for AI agents with zero dependency inside `SpoilCheck.dll`).
+- **Developer sources, tools, examples, demo mods & QA suite** (hosted on GitHub, excluded from the Steam Workshop player package):
+  - `Source/` ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Source)) — framework (`SpoilCheck`) and optional companion (`SpoilCheck.BridgeTools`) C# sources
+  - `Docs/` ([EN](Docs/en) / [FR](Docs/fr)) — full bilingual documentation
   - `Tools/SpoilCheckTextGen/` ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen)) — shared XML manifest validator & code/localization/Markdown generator (MSBuild + CLI)
   - `Examples/MinimalIntegration/` ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration)) — minimal compilable zero-reference integration example
   - `DemoMods/` ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods)) — `SpoilCheckDemoAlpha`, `SpoilCheckDemoBeta`, `SpoilCheckDemoSynergy` (fictional standalone demo mods)

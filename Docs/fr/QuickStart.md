@@ -11,19 +11,31 @@ Ce guide explique comment intégrer **Spoil Check** dans un mod RimWorld 1.7 en 
 - (Recommandé) L'outil générateur commun [`Tools/SpoilCheckTextGen/`](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen) pour gérer la source de vérité unique de vos textes `01 / 02 / 03`
 - (Facultatif) Les trois mods de démonstration fictifs : voir [Mods de démonstration & accès aux sources](DemoMods.md)
 
+> **Séparation joueur / développeur :** Les dossiers `Source/`, `PublicBridge/` et `Docs/` ne sont **pas** inclus dans l'installation joueur du Steam Workshop ni dans l'archive joueur. Toutes les ressources développeurs sont distribuées gratuitement sur GitHub : https://github.com/pgailloud/Rimworld-SpoilCheck
+
 ---
 
-## 2. Ajouter le pont sans référence DLL
+## 2. Récupérer et versionner le pont sans référence DLL
 
-Copiez `SpoilCheckBridge.cs` dans les sources de votre mod (ou liez-le dans votre `.csproj`) :
+Récupérez `PublicBridge/SpoilCheckBridge.cs` depuis le dépôt public GitHub (téléchargement direct du fichier ou clonage du dépôt) et **copiez-le directement dans votre propre dépôt** (ex. `Source/MonMod/Integration/SpoilCheckBridge.cs`) :
 
 ```xml
 <ItemGroup>
-  <Compile Include="path\to\SpoilCheckBridge.cs" />
+  <Compile Include="Integration\SpoilCheckBridge.cs" />
 </ItemGroup>
 ```
 
-> **Important :** Ne référencez **pas** `SpoilCheck.dll` dans votre `.csproj`. Le pont détecte Spoil Check au démarrage par réflexion sur une ABI primitive versionnée (`SpoilCheckAbiV1`).
+> **Important :**
+> - Ne référencez **pas** `SpoilCheck.dll` dans votre `.csproj`. Le pont détecte Spoil Check au démarrage par réflexion sur une ABI primitive versionnée (`SpoilCheckAbiV1`).
+> - Ne pointez **jamais** votre `.csproj` vers un fichier situé dans une installation Steam Workshop (celle-ci ne contient pas `PublicBridge/` et peut être mise à jour automatiquement sans préavis).
+
+### Gestion recommandée des versions du bridge
+
+| Source | Rôle et stabilité | Recommandation |
+|---|---|---|
+| **Branche `main`** | Dernier état de développement sur GitHub (`PublicBridge/SpoilCheckBridge.cs`). | Utile tant qu'aucun tag de version n'est encore publié ou pour tester une évolution récente. |
+| **Version publiée (tag Git / Release)** | Instantané figé correspondant à une version précise de Spoil Check (lorsqu'une version identifiée est publiée sur GitHub). | **Source privilégiée** pour la production dès qu'un tag de version est disponible. |
+| **Copie intégrée dans votre mod** | Fichier versionné dans le dépôt Git de votre propre mod compatible. | **Obligatoire en pratique** : garantit des compilations reproductibles et vous laisse le contrôle total du moment où vous mettez à jour le bridge. |
 
 ---
 

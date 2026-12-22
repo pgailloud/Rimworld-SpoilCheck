@@ -11,19 +11,31 @@ Integrate **Spoil Check** into any RimWorld 1.7 mod in **5 minutes** with **zero
 - (Recommended) The shared manifest generator [`Tools/SpoilCheckTextGen/`](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen) to maintain a single source of truth for your `01 / 02 / 03` texts
 - (Optional) Three fictional demo mods: see [Demo Mods & Source Code Access](DemoMods.md)
 
+> **Player vs. Developer distribution:** `Source/`, `PublicBridge/`, and `Docs/` are **not** bundled inside the Steam Workshop player install or player archive. All developer resources are freely hosted on GitHub: https://github.com/pgailloud/Rimworld-SpoilCheck
+
 ---
 
-## 2. Add the Zero-Reference Bridge
+## 2. Obtain & Version the Zero-Reference Bridge
 
-Copy `SpoilCheckBridge.cs` into your mod's source folder (or link it from your `.csproj`):
+Fetch `PublicBridge/SpoilCheckBridge.cs` from the public GitHub repository (direct file download or Git clone) and **commit a copy directly into your own mod repository** (e.g. `Source/MyMod/Integration/SpoilCheckBridge.cs`):
 
 ```xml
 <ItemGroup>
-  <Compile Include="path\to\SpoilCheckBridge.cs" />
+  <Compile Include="Integration\SpoilCheckBridge.cs" />
 </ItemGroup>
 ```
 
-> **Important:** Do **not** add a `<Reference>` to `SpoilCheck.dll`. The bridge automatically binds via reflection to the versioned primitive-only ABI (`SpoilCheckAbiV1`).
+> **Important:**
+> - Do **not** add a `<Reference>` to `SpoilCheck.dll`. The bridge automatically binds via reflection to the versioned primitive-only ABI (`SpoilCheckAbiV1`).
+> - **Never** point your `.csproj` to files inside a Steam Workshop installation (`PublicBridge/` is not shipped there, and Workshop folders auto-update without notice).
+
+### Recommended Bridge Versioning Workflow
+
+| Source | Purpose & Stability | Recommendation |
+|---|---|---|
+| **`main` branch** | Latest repository state on GitHub (`PublicBridge/SpoilCheckBridge.cs`). | Use while no published version tag exists yet or when testing a recent update. |
+| **Published version (Git tag / Release)** | Frozen snapshot matching a specific Spoil Check release (once published on GitHub). | **Preferred upstream source** whenever a tagged release is available. |
+| **Embedded copy in your mod** | Committed inside your own compatible mod's Git repository. | **Strongly recommended**: guarantees reproducible builds and gives you full control over when you upgrade the bridge. |
 
 ---
 

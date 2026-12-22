@@ -129,7 +129,7 @@ public override void DoSettingsWindowContents(Rect inRect)
 
 All existing v1.0 and v1.1 integrations continue working **with zero mandatory changes** on Spoil Check V1.1. To adopt v1.2 features in a compatible mod:
 
-1. **Update `PublicBridge/SpoilCheckBridge.cs`** (and ensure `About/About.xml` uses `<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`, never `<modDependencies>`).
+1. **Update your embedded copy of `SpoilCheckBridge.cs`** from GitHub ([`PublicBridge/SpoilCheckBridge.cs`](https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs), preferring a published Git tag when available — never reference a Steam Workshop install) and verify `About/About.xml` uses `<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`, never `<modDependencies>`.
 2. **Adopt `<PrerequisiteFlags>` + `<ObservationFlags>`** whenever a secret needs mandatory AND prerequisites (`UnfoggedZone,CustomPredicate`) combined with alternative triggers (`ColonistInvolved,DirectObservation` with `AnyOf`). Note: secrets using `<AnyRequiredMods>` or `<PrerequisiteFlags>` safely degrade (skipped with warning) on older v1.0/v1.1 Spoil Check hosts.
 3. **Declare option bounds & display modes** in `spoilcheck_secrets.xml` (`min`, `max`, `step`, `displayMode`) and switch to the unambiguous struct overloads `DrawFloatSecretOption(..., new BridgeFloatOptionFormat { ... })` / `DrawIntSecretOption(..., new BridgeIntOptionFormat { ... })`.
 4. **Route presets / reset buttons** through `SetUnlocked*` and `ResetUnlockedOptionsForMod`.

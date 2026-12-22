@@ -33,7 +33,6 @@ For players:
 - Real-time observation engine (works while paused) and optional humorous missed-opportunity letters
 
 For modders:
-- Zero-reference optional integration via PublicBridge/SpoilCheckBridge.cs (API v1.2, backwards compatible with v1.0/v1.1 bridges)
-- Optional GABS/RimBridgeServer companion (1.7/BridgeTools) with anti-spoiler automated testing modes
-- Bilingual documentation (EN/FR), MIT license</description>
+- Optional zero-reference integration (API v1.2, backwards compatible with v1.0/v1.1 bridges) — public bridge (SpoilCheckBridge.cs), full source code, bilingual documentation (EN/FR), demo mods, and text generator are distributed separately on GitHub (MIT license): https://github.com/pgailloud/Rimworld-SpoilCheck
+- Optional GABS/RimBridgeServer runtime companion (1.7/BridgeTools) with anti-spoiler automated testing modes (never required for players)</description>
 </ModMetaData>

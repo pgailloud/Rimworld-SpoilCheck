@@ -37,31 +37,38 @@ Both BBCode descriptions below are final and ready to copy-paste directly into t
 
 [hr][/hr]
 
-[h2]Demo Mods & Source Code[/h2]
+[h2]Try Spoil Check with Fictional Demo Mods[/h2]
+
+Three standalone demonstration mods ([b]SpoilCheckDemoAlpha[/b], [b]SpoilCheckDemoBeta[/b], and [b]SpoilCheckDemoSynergy[/b]) are freely available on GitHub with pre-compiled DLLs. They are intentionally excluded from the Steam Workshop player installation so they never clutter normal colonies, and they use strictly fictional secrets so you can explore the framework without spoiling real compatible mods.
 
 [list]
-[*][b]Try it with fictional demo mods:[/b] Three standalone demonstration mods ([b]SpoilCheckDemoAlpha[/b], [b]SpoilCheckDemoBeta[/b], and [b]SpoilCheckDemoSynergy[/b]) are freely available on GitHub with pre-compiled DLLs. They are intentionally not included in the standard Workshop installation so they never clutter normal saves, and they use strictly fictional secrets to showcase the framework without spoiling real mods.
-[*][b]Open source (MIT License):[/b] The full framework source code, bilingual documentation (EN/FR), integration examples, and developer tools are publicly hosted on GitHub.
-[/list]
-
-[list]
-[*][b]GitHub Repository:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck]https://github.com/pgailloud/Rimworld-SpoilCheck[/url]
-[*][b]Demo Mods & Installation Guide (EN):[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/DemoMods.md]Docs/en/DemoMods.md[/url]
+[*][b]Demo Mods Installation Guide (EN):[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/DemoMods.md]Docs/en/DemoMods.md[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/DemoMods.md]Version française[/url])
 [*][b]Demo Mods Folder:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods]DemoMods/[/url]
 [/list]
 
 [hr][/hr]
 
-[h2]For Modders[/h2]
+[h2]For Modders & Developer Resources[/h2]
 
-Integrate Spoil Check into your RimWorld 1.7 mod with [b]no compile-time reference to SpoilCheck.dll[/b]:
+All developer resources (framework source code, public bridge, documentation, examples, and text generator) are hosted publicly on [b]GitHub[/b], freely available under the [b]MIT License[/b], and distributed [b]separately[/b] from the Steam Workshop player installation. Integrate Spoil Check into your RimWorld 1.7 mod with [b]no compile-time reference to SpoilCheck.dll[/b]:
 
 [list]
-[*][b]Optional zero-reference bridge:[/b] Copy [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url] into your mod and add [code]<li>Laurient.SpoilCheck</li>[/code] to [code]<loadAfter>[/code] only (preserving existing entries; never add it to [code]<modDependencies>[/code] or Steam Required Items). The public bridge is designed to remain lightweight and safely inactive when Spoil Check is not installed.
+[*][b]Optional zero-reference bridge:[/b] Copy [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url] into your own mod repository and add [code]<li>Laurient.SpoilCheck</li>[/code] to [code]<loadAfter>[/code] only (preserving existing entries; never add it to [code]<modDependencies>[/code] or Steam Required Items). The bridge stays lightweight and safely inactive when Spoil Check is not installed.
 [*][b]Versioned API v1.2 (backwards compatible with v1.0 / v1.1 bridges):[/b] Register discoveries, exploits, cross-mod interactions, sustained pause-compatible observation windows, opt-in visual photo drawers, and per-profile secret mod options with localized formatting, presets, and voluntary standalone migration.
 [*][b]Built-in Mod Compatibility diagnostics:[/b] Players see a clear status per compatible mod in Spoil Check's settings and can copy a sanitized technical diagnostic (containing no secret IDs or secret text).
-[*][b]Bilingual documentation, examples & text generator:[/b] Quick Start ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/en]Docs/en[/url] / [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/fr]Docs/fr[/url]), minimal compilable example ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration]Examples/MinimalIntegration[/url]), and shared single-source-of-truth MSBuild/CLI text generator ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen]Tools/SpoilCheckTextGen[/url]).
-[*][b]Optional automated testing companion (GABS / RimBridgeServer):[/b] Includes an optional [code]1.7/BridgeTools/SpoilCheck.BridgeTools.dll[/code] companion providing [b]TechnicalTesting[/b] and isolated [b]SecretTesting[/b] modes with a configurable in-game [b]SPOILER ALERT[/b] screen for AI-assisted QA. Never required for players.
+[*][b]Optional automated testing companion (GABS / RimBridgeServer):[/b] Includes an optional [code]1.7/BridgeTools/SpoilCheck.BridgeTools.dll[/code] runtime companion providing [b]TechnicalTesting[/b] and isolated [b]SecretTesting[/b] modes with a configurable in-game [b]SPOILER ALERT[/b] screen for AI-assisted QA. Never required for players.
+[/list]
+
+[h3]Direct GitHub Links[/h3]
+[list]
+[*][b]Full Repository:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck]https://github.com/pgailloud/Rimworld-SpoilCheck[/url]
+[*][b]Framework Source Code:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Source]Source/[/url]
+[*][b]English Documentation:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/en]Docs/en/[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/QuickStart.md]QuickStart[/url] | [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/API_Reference.md]API Reference[/url])
+[*][b]French Documentation:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/fr]Docs/fr/[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/QuickStart.md]QuickStart FR[/url] | [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/API_Reference.md]Référence API[/url])
+[*][b]Public Bridge:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url]
+[*][b]Minimal Compilable Example:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration]Examples/MinimalIntegration/[/url]
+[*][b]Demo Mods:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods]DemoMods/[/url]
+[*][b]Shared Text Generator:[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen]Tools/SpoilCheckTextGen/[/url]
 [/list]
 
 [hr][/hr]
@@ -116,31 +123,38 @@ Requires [b]Harmony[/b] by Andreas Pardeike.
 
 [hr][/hr]
 
-[h2]Démonstrations et code source[/h2]
+[h2]Essayer Spoil Check avec les mods de démonstration fictifs[/h2]
+
+Trois mods de démonstration autonomes ([b]SpoilCheckDemoAlpha[/b], [b]SpoilCheckDemoBeta[/b] et [b]SpoilCheckDemoSynergy[/b]) sont disponibles gratuitement sur GitHub avec leurs DLL précompilées. Ils sont volontairement exclus de l'installation joueur du Steam Workshop afin de ne pas encombrer les parties normales, et utilisent exclusivement des secrets fictifs pour découvrir le framework sans gâcher les surprises des véritables mods compatibles.
 
 [list]
-[*][b]Essayer avec des mods de démonstration fictifs :[/b] Trois mods de démonstration autonomes ([b]SpoilCheckDemoAlpha[/b], [b]SpoilCheckDemoBeta[/b] et [b]SpoilCheckDemoSynergy[/b]) sont disponibles gratuitement sur GitHub avec leurs DLL précompilées. Ils ne sont pas inclus dans l'installation standard du Workshop afin de ne pas encombrer les parties normales, et utilisent exclusivement des secrets fictifs pour découvrir le framework sans gâcher les surprises des véritables mods compatibles.
-[*][b]Code source ouvert (licence MIT) :[/b] Les sources complètes du framework, la documentation bilingue (FR/EN), les exemples d'intégration et les outils de développement sont publics sur GitHub.
-[/list]
-
-[list]
-[*][b]Dépôt GitHub :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck]https://github.com/pgailloud/Rimworld-SpoilCheck[/url]
-[*][b]Guide des démonstrations et installation (FR) :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/DemoMods.md]Docs/fr/DemoMods.md[/url]
+[*][b]Guide d'installation des démonstrations (FR) :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/DemoMods.md]Docs/fr/DemoMods.md[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/DemoMods.md]English version[/url])
 [*][b]Dossier des démonstrations :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods]DemoMods/[/url]
 [/list]
 
 [hr][/hr]
 
-[h2]Pour les moddeurs[/h2]
+[h2]Pour les moddeurs et ressources développeurs[/h2]
 
-Intégrez Spoil Check dans votre mod RimWorld 1.7 [b]sans référence obligatoire à SpoilCheck.dll[/b] :
+Toutes les ressources de développement (sources du framework, bridge public, documentation, exemples et générateur de textes) sont hébergées sur [b]GitHub[/b], disponibles gratuitement sous [b]licence MIT[/b] et distribuées [b]séparément[/b] de l'installation joueur du Steam Workshop. Intégrez Spoil Check dans votre mod RimWorld 1.7 [b]sans référence obligatoire à SpoilCheck.dll[/b] :
 
 [list]
-[*][b]Bridge public facultatif sans dépendance forte :[/b] Copiez [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url] dans votre mod et ajoutez uniquement [code]<li>Laurient.SpoilCheck</li>[/code] dans [code]<loadAfter>[/code] (en conservant vos entrées existantes ; ne l'ajoutez jamais dans [code]<modDependencies>[/code] ni comme objet requis sur le Workshop). Le bridge public est conçu pour rester léger et se désactiver proprement lorsque Spoil Check n'est pas installé.
+[*][b]Bridge public facultatif sans dépendance forte :[/b] Copiez [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url] dans le dépôt de votre mod et ajoutez uniquement [code]<li>Laurient.SpoilCheck</li>[/code] dans [code]<loadAfter>[/code] (en conservant vos entrées existantes ; ne l'ajoutez jamais dans [code]<modDependencies>[/code] ni comme objet requis sur le Workshop). Le bridge reste léger et proprement inactif lorsque Spoil Check n'est pas installé.
 [*][b]API versionnée v1.2 (rétrocompatible avec les ponts v1.0 / v1.1) :[/b] Enregistrement de découvertes, exploits et interactions inter-mods, fenêtres d'observation temps réel compatibles avec la pause, rendu visuel opt-in pour les photos, options secrètes par profil avec formatage localisé, préréglages et migration volontaire depuis le mode autonome.
 [*][b]Diagnostic de compatibilité intégré :[/b] Les paramètres de Spoil Check affichent l'état de chaque intégration détectée avec un bouton de copie de diagnostic technique (sans identifiant ni contenu de secret).
-[*][b]Documentation bilingue, exemples et générateur de textes :[/b] Guides complets ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/fr]Docs/fr[/url] / [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/en]Docs/en[/url]), exemple minimal compilable ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration]Examples/MinimalIntegration[/url]) et générateur MSBuild/CLI à source de vérité unique ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen]Tools/SpoilCheckTextGen[/url]).
-[*][b]Compagnon facultatif de tests automatisés (GABS / RimBridgeServer) :[/b] Inclut un compagnon optionnel [code]1.7/BridgeTools/SpoilCheck.BridgeTools.dll[/code] offrant les modes [b]TechnicalTesting[/b] et [b]SecretTesting[/b] isolé avec écran [b]SPOILER ALERT[/b] configurable en jeu pour les tests assistés par IA. Jamais requis pour jouer.
+[*][b]Compagnon facultatif de tests automatisés (GABS / RimBridgeServer) :[/b] Inclut le compagnon d'exécution optionnel [code]1.7/BridgeTools/SpoilCheck.BridgeTools.dll[/code] offrant les modes [b]TechnicalTesting[/b] et [b]SecretTesting[/b] isolé avec écran [b]SPOILER ALERT[/b] configurable en jeu pour les tests assistés par IA. Jamais requis pour jouer.
+[/list]
+
+[h3]Liens directs GitHub[/h3]
+[list]
+[*][b]Dépôt complet :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck]https://github.com/pgailloud/Rimworld-SpoilCheck[/url]
+[*][b]Sources du framework :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Source]Source/[/url]
+[*][b]Documentation française :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/fr]Docs/fr/[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/QuickStart.md]QuickStart FR[/url] | [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/fr/API_Reference.md]Référence API[/url])
+[*][b]Documentation anglaise :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Docs/en]Docs/en/[/url] ([url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/QuickStart.md]QuickStart EN[/url] | [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/Docs/en/API_Reference.md]API Reference[/url])
+[*][b]Bridge public :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs]PublicBridge/SpoilCheckBridge.cs[/url]
+[*][b]Exemple minimal :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration]Examples/MinimalIntegration/[/url]
+[*][b]Démonstrations :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods]DemoMods/[/url]
+[*][b]Générateur de textes :[/b] [url=https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen]Tools/SpoilCheckTextGen/[/url]
 [/list]
 
 [hr][/hr]

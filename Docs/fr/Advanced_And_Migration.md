@@ -129,7 +129,7 @@ public override void DoSettingsWindowContents(Rect inRect)
 
 Toutes les intégrations v1.0 et v1.1 existantes continuent de fonctionner **sans aucune modification obligatoire** sur Spoil Check V1.1. Pour tirer parti des nouveautés v1.2 dans un mod compatible :
 
-1. **Mettre à jour `PublicBridge/SpoilCheckBridge.cs`** (et `About/About.xml` si vous aviez l'ancien packageId : `<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`, sans `<modDependencies>`).
+1. **Mettre à jour votre copie embarquée de `SpoilCheckBridge.cs`** en la récupérant depuis GitHub ([`PublicBridge/SpoilCheckBridge.cs`](https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs), en privilégiant un tag de version publiée lorsqu'il est disponible — ne référencez jamais une installation Steam Workshop) et vérifier `About/About.xml` (`<loadAfter><li>Laurient.SpoilCheck</li></loadAfter>`, sans `<modDependencies>`).
 2. **Remplacer les combinaisons ambiguës** par `<PrerequisiteFlags>` + `<ObservationFlags>` si un secret exige à la fois des prérequis obligatoires (`UnfoggedZone,CustomPredicate`) et des déclencheurs alternatifs (`ColonistInvolved,DirectObservation` en `AnyOf`). Note : un secret utilisant `<AnyRequiredMods>` ou `<PrerequisiteFlags>` sera ignoré proprement avec avertissement sur un ancien hôte Spoil Check v1.0/v1.1.
 3. **Déclarer les bornes et formats d'options** dans `spoilcheck_secrets.xml` (`min`, `max`, `step`, `displayMode`) et utiliser les surcharges sans ambiguïté `DrawFloatSecretOption(..., new BridgeFloatOptionFormat { ... })` / `DrawIntSecretOption(..., new BridgeIntOptionFormat { ... })`.
 4. **Brancher vos préréglages / boutons de réinitialisation** sur `SetUnlocked*` et `ResetUnlockedOptionsForMod`.
