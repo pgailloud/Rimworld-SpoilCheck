@@ -7,8 +7,9 @@ Integrate **Spoil Check** into any RimWorld 1.7 mod in **5 minutes** with **zero
 ## 1. Prerequisites
 
 - RimWorld **1.7** (`.NET 10.0` / Waylith)
-- The standalone public bridge file [`PublicBridge/SpoilCheckBridge.cs`](../../PublicBridge/SpoilCheckBridge.cs)
-- (Recommended) The shared manifest generator `Tools/SpoilCheckTextGen/` (available in the public source repository) to maintain a single source of truth for your `01 / 02 / 03` texts
+- The standalone public bridge file [`PublicBridge/SpoilCheckBridge.cs`](../../PublicBridge/SpoilCheckBridge.cs) ([GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/blob/main/PublicBridge/SpoilCheckBridge.cs))
+- (Recommended) The shared manifest generator [`Tools/SpoilCheckTextGen/`](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Tools/SpoilCheckTextGen) to maintain a single source of truth for your `01 / 02 / 03` texts
+- (Optional) Three fictional demo mods: see [Demo Mods & Source Code Access](DemoMods.md)
 
 ---
 
@@ -186,4 +187,4 @@ SpoilCheckBridge.DrawFloatSecretOption(
     });
 ```
 
-See the complete standalone compilable project in `Examples/MinimalIntegration/` (available in the public source repository).
+See the complete standalone compilable project in [`Examples/MinimalIntegration/`](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration) and the three demo mods documented in [Demo Mods & Source Code Access](DemoMods.md).

@@ -143,3 +143,11 @@ Toutes les intégrations v1.0 et v1.1 existantes continuent de fonctionner **san
 2. Vérifier le **tri automatique et le lancement sans Spoil Check** : zéro avertissement de dépendance manquante, zéro erreur, fonctionnement autonome intégral.
 3. Vérifier le fonctionnement avec Spoil Check après **exclusion complète du dossier `Spoilers/`**.
 4. Vérifier en mode développeur que `SpoilCheckBridge.GetActiveOpportunityCount("auteur.monmod")` revient bien à `0` lorsque vos scènes se terminent ou s'annulent.
+
+---
+
+## 8. Exemples compilables, démonstrations et sources
+
+- **Mods de démonstration & accès aux sources** : [DemoMods.md](DemoMods.md) ([`DemoMods/` sur GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods))
+- **Exemple minimal compilable** : [`Examples/MinimalIntegration/` sur GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration)
+- **Dépôt public GitHub** : https://github.com/pgailloud/Rimworld-SpoilCheck

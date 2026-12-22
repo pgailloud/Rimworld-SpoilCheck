@@ -143,3 +143,11 @@ All existing v1.0 and v1.1 integrations continue working **with zero mandatory c
 2. Run **RimWorld's Auto-sort and launch without Spoil Check**: zero missing-dependency warnings, zero errors, full standalone behavior.
 3. Test with Spoil Check active after **excluding the `Spoilers/` folder completely**.
 4. Verify in DevMode that `SpoilCheckBridge.GetActiveOpportunityCount("author.mymod")` returns to `0` once your scenes end or cancel.
+
+---
+
+## 8. Compilable Examples, Demo Mods & Sources
+
+- **Demo Mods & Source Code Access**: [DemoMods.md](DemoMods.md) ([`DemoMods/` on GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/DemoMods))
+- **Minimal Compilable Example**: [`Examples/MinimalIntegration/` on GitHub](https://github.com/pgailloud/Rimworld-SpoilCheck/tree/main/Examples/MinimalIntegration)
+- **Public GitHub Repository**: https://github.com/pgailloud/Rimworld-SpoilCheck

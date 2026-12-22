@@ -13,48 +13,57 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = Join-Path $repoRoot "dist"
 }
 
-# Read modVersion from About/About.xml
+# Read modVersion & packageId from About/About.xml
 [xml]$aboutXml = Get-Content -Path (Join-Path $repoRoot "About\About.xml") -Raw
 $modVersion = $aboutXml.ModMetaData.modVersion
+$packageId = $aboutXml.ModMetaData.packageId
 if ([string]::IsNullOrWhiteSpace($modVersion)) {
     throw "About/About.xml is missing <modVersion>."
 }
+if ($packageId -ne "Laurient.SpoilCheck") {
+    throw "Unexpected packageId in About/About.xml: '$packageId' (expected 'Laurient.SpoilCheck')."
+}
 
-Write-Host "=== Building Spoil Check v$modVersion distributable package ===" -ForegroundColor Cyan
+Write-Host "=== Building Spoil Check v$modVersion distributable archives ===" -ForegroundColor Cyan
 
 if (-not $SkipBuild) {
     if ([string]::IsNullOrWhiteSpace($RimWorldDir)) {
         throw "Provide -RimWorldDir <path> or set the RIMWORLD_DIR environment variable (or pass -SkipBuild)."
     }
 
-    Write-Host "[1/4] Building Release assemblies (without SPOILCHECK_QA)..." -ForegroundColor Yellow
-    & dotnet build (Join-Path $repoRoot "Source\SpoilCheck\SpoilCheck.csproj") -c Release -v minimal "-p:RimWorldDir=$RimWorldDir"
-    if ($LASTEXITCODE -ne 0) { throw "SpoilCheck build failed." }
+    Write-Host "[1/6] Cleaning stale PDBs and building Release assemblies (without SPOILCHECK_QA)..." -ForegroundColor Yellow
+    Get-ChildItem -Path (Join-Path $repoRoot "1.7"), (Join-Path $repoRoot "DemoMods") -Recurse -Filter "*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force
 
-    & dotnet build (Join-Path $repoRoot "Source\SpoilCheck.BridgeTools\SpoilCheck.BridgeTools.csproj") -c Release -v minimal "-p:RimWorldDir=$RimWorldDir"
-    if ($LASTEXITCODE -ne 0) { throw "SpoilCheck.BridgeTools build failed." }
+    $buildProjects = @(
+        "Source\SpoilCheck\SpoilCheck.csproj",
+        "Source\SpoilCheck.BridgeTools\SpoilCheck.BridgeTools.csproj",
+        "DemoMods\SpoilCheckDemoAlpha\Source\SpoilCheckDemoAlpha\SpoilCheckDemoAlpha.csproj",
+        "DemoMods\SpoilCheckDemoBeta\Source\SpoilCheckDemoBeta\SpoilCheckDemoBeta.csproj",
+        "DemoMods\SpoilCheckDemoSynergy\Source\SpoilCheckDemoSynergy\SpoilCheckDemoSynergy.csproj"
+    )
+    foreach ($bp in $buildProjects) {
+        & dotnet build (Join-Path $repoRoot $bp) -c Release -v minimal "-p:RimWorldDir=$RimWorldDir"
+        if ($LASTEXITCODE -ne 0) { throw "Release build failed: $bp" }
+    }
 }
 
-$stageDir = Join-Path $OutputRoot "SpoilCheck"
-$zipPath = Join-Path $OutputRoot "SpoilCheck-$modVersion.zip"
+$mainStageDir = Join-Path $OutputRoot "SpoilCheck"
+$mainZipPath = Join-Path $OutputRoot "SpoilCheck-$modVersion.zip"
+$demoStageDir = Join-Path $OutputRoot "SpoilCheck-DemoMods"
+$demoZipPath = Join-Path $OutputRoot "SpoilCheck-DemoMods-$modVersion.zip"
 
-Write-Host "[2/4] Staging clean distributable tree at $stageDir ..." -ForegroundColor Yellow
-if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-
-function Copy-RelFile([string]$relPath) {
-    $src = Join-Path $repoRoot $relPath
+function Copy-RelFile([string]$srcRoot, [string]$dstRoot, [string]$relPath) {
+    $src = Join-Path $srcRoot $relPath
     if (-not (Test-Path $src)) {
         throw "Required release file missing: $relPath"
     }
-    $dst = Join-Path $stageDir $relPath
+    $dst = Join-Path $dstRoot $relPath
     New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
     Copy-Item -Path $src -Destination $dst -Force
 }
 
-function Copy-RelDirFiltered([string]$relDir, [string[]]$excludeFileNames = @(), [string[]]$excludeExtensions = @(".pdb"), [string[]]$excludeDirNames = @("bin", "obj")) {
-    $srcRoot = Join-Path $repoRoot $relDir
+function Copy-RelDirFiltered([string]$srcBase, [string]$dstBase, [string]$relDir, [string[]]$excludeFileNames = @(), [string[]]$excludeExtensions = @(".pdb"), [string[]]$excludeDirNames = @("bin", "obj")) {
+    $srcRoot = Join-Path $srcBase $relDir
     if (-not (Test-Path $srcRoot)) {
         throw "Required release directory missing: $relDir"
     }
@@ -67,100 +76,205 @@ function Copy-RelDirFiltered([string]$relDir, [string[]]$excludeFileNames = @(),
         if ($excludeFileNames -contains $_.Name) { return }
         if ($excludeExtensions -contains $_.Extension.ToLowerInvariant()) { return }
 
-        $dst = Join-Path (Join-Path $stageDir $relDir) $relFromSrc
+        $dst = Join-Path (Join-Path $dstBase $relDir) $relFromSrc
         New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
         Copy-Item -Path $_.FullName -Destination $dst -Force
     }
 }
 
-# Core metadata & license & public README
-Copy-RelFile "About\About.xml"
-Copy-RelFile "About\Preview.png"
-if (Test-Path (Join-Path $repoRoot "About\ModIcon.png")) {
-    Copy-RelFile "About\ModIcon.png"
-}
-Copy-RelFile "LoadFolders.xml"
-Copy-RelFile "LICENSE"
-Copy-RelFile "README.md"
-
-# Runtime 1.7 mod payload (explicitly excluding .pdb and any stray SDK copies)
-Copy-RelDirFiltered "1.7" -excludeFileNames @("RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb")
-
-# Public bridge for modders
-Copy-RelFile "PublicBridge\SpoilCheckBridge.cs"
-
-# Clean source code (excluding QA test runner, bin, obj)
-Copy-RelDirFiltered "Source\SpoilCheck" -excludeFileNames @("SpoilCheckDebugTestRunner.cs") -excludeExtensions @(".pdb", ".user")
-Copy-RelDirFiltered "Source\SpoilCheck.BridgeTools" -excludeExtensions @(".pdb", ".user")
-
-# Public bilingual documentation (EN & FR)
-Copy-RelDirFiltered "Docs\en"
-Copy-RelDirFiltered "Docs\fr"
-
-Write-Host "[3/4] Running automated package hygiene & link audit..." -ForegroundColor Yellow
-
-# 1. Verify forbidden paths do NOT exist
-$forbiddenPaths = @("DemoMods", "Examples", "Tests", "Tools", ".testdata", ".git", "_art_raw", "_scratch", "TEST_RESULTS.md")
-foreach ($fp in $forbiddenPaths) {
-    if (Test-Path (Join-Path $stageDir $fp)) {
-        throw "Hygiene failure: forbidden path found in distributable package: $fp"
+function Test-BinaryHygiene([string]$rootDir, [bool]$checkQaSymbols) {
+    $dlls = Get-ChildItem -Path $rootDir -Recurse -File -Filter "*.dll"
+    if (-not $dlls) {
+        throw "Audit failure: no .dll files found in $rootDir"
     }
-}
+    $pathPattern = '(?:[A-Za-z]:\\[^\x00-\x1F"<>|]{3,200}|[^\x00-\x1F"<>|\s]{2,120}\.pdb\b|/Users/[^\x00-\x1F"<>|]{2,120}|/home/[^\x00-\x1F"<>|]{2,120}|\\Users\\[^\x00-\x1F"<>|]{2,120})'
+    $qaPattern = 'SpoilCheckDebugTestRunner|RunV12_AntiSpoilerTestingSuite|Trigger30FictionalDiscoveriesForQA'
 
-# 2. Verify no .pdb, bin, obj, or RimBridgeServer.Sdk.dll
-$badFiles = Get-ChildItem -Path $stageDir -Recurse -File | Where-Object {
-    $_.Extension -ieq ".pdb" -or
-    $_.Name -ieq "RimBridgeServer.Sdk.dll" -or
-    $_.Name -ieq "SpoilCheckDebugTestRunner.cs" -or
-    $_.FullName -match '[\\/](bin|obj)[\\/]'
-}
-if ($badFiles) {
-    throw "Hygiene failure: disallowed build/dev artifacts found: $($badFiles.FullName -join ', ')"
-}
+    foreach ($dll in $dlls) {
+        $rel = $dll.FullName.Substring($rootDir.Length + 1)
+        $bytes = [System.IO.File]::ReadAllBytes($dll.FullName)
 
-# 3. Verify no personal local paths leaked into staged text files
-$leaks = Get-ChildItem -Path $stageDir -Recurse -File | Where-Object {
-    $_.Extension -in @(".cs", ".csproj", ".xml", ".md", ".txt", ".json")
-} | Select-String -Pattern 'F:\\|C:\\Users\\|pgailloud'
-if ($leaks) {
-    $leakList = ($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }) -join "`n"
-    throw "Hygiene failure: local machine/private paths detected in distributable package:`n$leakList"
-}
+        # Extract printable ASCII runs (>= 4 chars) and UTF-16LE runs (>= 4 chars) to avoid false positives on raw PE bytes
+        $asciiRuns = ([regex]::Matches([System.Text.Encoding]::ASCII.GetString($bytes), '[\x20-\x7E]{4,}') | ForEach-Object { $_.Value }) -join "`n"
+        $utf16Runs = ([regex]::Matches([System.Text.Encoding]::Unicode.GetString($bytes), '[\x20-\x7E]{4,}') | ForEach-Object { $_.Value }) -join "`n"
 
-# 4. Verify SpoilCheck.dll does NOT contain QA test runner types
-$dllBytes = [System.IO.File]::ReadAllBytes((Join-Path $stageDir "1.7\Assemblies\SpoilCheck.dll"))
-$dllAscii = [System.Text.Encoding]::ASCII.GetString($dllBytes)
-if ($dllAscii -match "SpoilCheckDebugTestRunner|RunV12_AntiSpoilerTestingSuite|Trigger30FictionalDiscoveriesForQA") {
-    throw "Hygiene failure: QA test runner symbols detected in Release SpoilCheck.dll!"
-}
+        $asciiPathHits = [regex]::Matches($asciiRuns, $pathPattern) | ForEach-Object { $_.Value } | Select-Object -Unique
+        $utf16PathHits = [regex]::Matches($utf16Runs, $pathPattern) | ForEach-Object { $_.Value } | Select-Object -Unique
 
-# 5. Verify zero broken relative Markdown links in packaged README.md and Docs/
-$brokenLinks = New-Object System.Collections.Generic.List[string]
-Get-ChildItem -Path $stageDir -Recurse -File -Filter "*.md" | ForEach-Object {
-    $mdFile = $_
-    $mdDir = $mdFile.DirectoryName
-    $content = Get-Content -Path $mdFile.FullName -Raw
-    $matches = [regex]::Matches($content, '\[[^\]]+\]\(([^)#\s]+)')
-    foreach ($m in $matches) {
-        $target = $m.Groups[1].Value
-        if ($target -match '^(https?://|mailto:|steam://)') { continue }
-        $resolved = Join-Path $mdDir ($target -replace '/', '\')
-        if (-not (Test-Path $resolved)) {
-            $relMd = $mdFile.FullName.Substring($stageDir.Length + 1)
-            $brokenLinks.Add("${relMd} -> $target")
+        if ($asciiPathHits -or $utf16PathHits) {
+            $allHits = @($asciiPathHits) + @($utf16PathHits) | Select-Object -Unique
+            throw "Binary hygiene failure in ${rel}: local path or PDB reference embedded -> $($allHits -join ' | ')"
+        }
+
+        if ($checkQaSymbols -and ($asciiRuns -match $qaPattern -or $utf16Runs -match $qaPattern)) {
+            throw "Binary hygiene failure in ${rel}: QA test runner symbols detected in public Release binary!"
         }
     }
 }
-if ($brokenLinks.Count -gt 0) {
-    Write-Warning "Broken relative links detected in staged package docs:`n$($brokenLinks -join "`n")"
+
+function Test-XmlValidity([string]$rootDir) {
+    $xmlFiles = Get-ChildItem -Path $rootDir -Recurse -File -Filter "*.xml"
+    foreach ($xf in $xmlFiles) {
+        try {
+            $null = [xml](Get-Content -Path $xf.FullName -Raw)
+        }
+        catch {
+            $rel = $xf.FullName.Substring($rootDir.Length + 1)
+            throw "XML validity failure in ${rel}: $($_.Exception.Message)"
+        }
+    }
 }
 
-Write-Host "[4/4] Creating zip archive $zipPath ..." -ForegroundColor Yellow
-Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal -Force
+function Test-TextAndLinksHygiene([string]$rootDir, [bool]$auditLinks) {
+    # 1. Check no .pdb, bin, obj, or stray RimBridgeServer.Sdk.dll
+    $badFiles = Get-ChildItem -Path $rootDir -Recurse -File | Where-Object {
+        $_.Extension -ieq ".pdb" -or
+        $_.Name -ieq "RimBridgeServer.Sdk.dll" -or
+        $_.Name -ieq "SpoilCheckDebugTestRunner.cs" -or
+        $_.FullName -match '[\\/](bin|obj)[\\/]'
+    }
+    if ($badFiles) {
+        throw "Hygiene failure in ${rootDir}: disallowed build/dev artifacts found -> $($badFiles.FullName -join ', ')"
+    }
 
-$fileCount = (Get-ChildItem -Path $stageDir -Recurse -File).Count
-$zipSizeKb = [Math]::Round((Get-Item $zipPath).Length / 1KB, 1)
-Write-Host "SUCCESS: Packaged $fileCount files -> $zipPath ($zipSizeKb KB)" -ForegroundColor Green
-if ($brokenLinks.Count -gt 0) {
-    throw "Package audit failed due to $($brokenLinks.Count) broken relative Markdown link(s)."
+    # 2. Check no personal local paths or placeholders leaked into staged text files
+    $leaks = Get-ChildItem -Path $rootDir -Recurse -File | Where-Object {
+        $_.Extension -in @(".cs", ".csproj", ".xml", ".md", ".txt", ".json")
+    } | Select-String -Pattern 'F:\\|C:\\Users\\|/Users/|/home/|pgailloud\.ch|<GITHUB_ACCOUNT>|<COMPTE-GITHUB>'
+    if ($leaks) {
+        $leakList = ($leaks | ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }) -join "`n"
+        throw "Text hygiene failure in ${rootDir}: local/private path or placeholder detected:`n$leakList"
+    }
+
+    # 3. Verify zero broken relative Markdown links inside staged package
+    if ($auditLinks) {
+        $brokenLinks = New-Object System.Collections.Generic.List[string]
+        Get-ChildItem -Path $rootDir -Recurse -File -Filter "*.md" | ForEach-Object {
+            $mdFile = $_
+            $mdDir = $mdFile.DirectoryName
+            $content = Get-Content -Path $mdFile.FullName -Raw
+            $matches = [regex]::Matches($content, '\[[^\]]+\]\(([^)#\s]+)')
+            foreach ($m in $matches) {
+                $target = $m.Groups[1].Value
+                if ($target -match '^(https?://|mailto:|steam://)') { continue }
+                $resolved = Join-Path $mdDir ($target -replace '/', '\')
+                if (-not (Test-Path $resolved)) {
+                    $relMd = $mdFile.FullName.Substring($rootDir.Length + 1)
+                    $brokenLinks.Add("${relMd} -> $target")
+                }
+            }
+        }
+        if ($brokenLinks.Count -gt 0) {
+            throw "Markdown link audit failed in ${rootDir}: $($brokenLinks.Count) broken relative link(s):`n$($brokenLinks -join "`n")"
+        }
+
+        # 4. Verify GitHub /tree/main/ (directory) vs /blob/main/ (file) accuracy against repo layout
+        $badGhLinks = New-Object System.Collections.Generic.List[string]
+        Get-ChildItem -Path $rootDir -Recurse -File -Filter "*.md" | ForEach-Object {
+            $mdFile = $_
+            $content = Get-Content -Path $mdFile.FullName -Raw
+            $ghMatches = [regex]::Matches($content, 'https://github\.com/pgailloud/Rimworld-SpoilCheck/(tree|blob)/main/([^\s)\]`"''>]+)')
+            foreach ($gm in $ghMatches) {
+                $kind = $gm.Groups[1].Value
+                $ghRel = $gm.Groups[2].Value.TrimEnd('/')
+                $repoTarget = Join-Path $repoRoot ($ghRel -replace '/', '\')
+                $relMd = $mdFile.FullName.Substring($rootDir.Length + 1)
+                if (-not (Test-Path $repoTarget)) {
+                    $badGhLinks.Add("${relMd} -> GitHub target does not exist in repo: $kind/main/$ghRel")
+                }
+                else {
+                    $isDir = (Get-Item $repoTarget).PSIsContainer
+                    if ($kind -eq "tree" -and -not $isDir) {
+                        $badGhLinks.Add("${relMd} -> Expected /blob/main/ for file, found /tree/main/$ghRel")
+                    }
+                    elseif ($kind -eq "blob" -and $isDir) {
+                        $badGhLinks.Add("${relMd} -> Expected /tree/main/ for directory, found /blob/main/$ghRel")
+                    }
+                }
+            }
+        }
+        if ($badGhLinks.Count -gt 0) {
+            throw "GitHub URL tree/blob audit failed in ${rootDir}:`n$($badGhLinks -join "`n")"
+        }
+    }
 }
+
+# --- Stage 1: Main Framework Package (dist/SpoilCheck/) ---
+Write-Host "[2/6] Staging main framework package at $mainStageDir ..." -ForegroundColor Yellow
+if (Test-Path $mainStageDir) { Remove-Item $mainStageDir -Recurse -Force }
+if (Test-Path $mainZipPath) { Remove-Item $mainZipPath -Force }
+New-Item -ItemType Directory -Path $mainStageDir -Force | Out-Null
+
+Copy-RelFile $repoRoot $mainStageDir "About\About.xml"
+Copy-RelFile $repoRoot $mainStageDir "About\Preview.png"
+Copy-RelFile $repoRoot $mainStageDir "About\ModIcon.png"
+Copy-RelFile $repoRoot $mainStageDir "LoadFolders.xml"
+Copy-RelFile $repoRoot $mainStageDir "LICENSE"
+Copy-RelFile $repoRoot $mainStageDir "README.md"
+
+Copy-RelDirFiltered $repoRoot $mainStageDir "1.7" -excludeFileNames @("RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb")
+Copy-RelFile $repoRoot $mainStageDir "PublicBridge\SpoilCheckBridge.cs"
+Copy-RelDirFiltered $repoRoot $mainStageDir "Source\SpoilCheck" -excludeFileNames @("SpoilCheckDebugTestRunner.cs") -excludeExtensions @(".pdb", ".user")
+Copy-RelDirFiltered $repoRoot $mainStageDir "Source\SpoilCheck.BridgeTools" -excludeExtensions @(".pdb", ".user")
+Copy-RelDirFiltered $repoRoot $mainStageDir "Docs\en"
+Copy-RelDirFiltered $repoRoot $mainStageDir "Docs\fr"
+
+# --- Stage 2: Independent Demo Mods Package (dist/SpoilCheck-DemoMods/) ---
+Write-Host "[3/6] Staging independent demo mods package at $demoStageDir ..." -ForegroundColor Yellow
+if (Test-Path $demoStageDir) { Remove-Item $demoStageDir -Recurse -Force }
+if (Test-Path $demoZipPath) { Remove-Item $demoZipPath -Force }
+New-Item -ItemType Directory -Path $demoStageDir -Force | Out-Null
+
+$demoModNames = @("SpoilCheckDemoAlpha", "SpoilCheckDemoBeta", "SpoilCheckDemoSynergy")
+foreach ($dm in $demoModNames) {
+    $dmSrc = Join-Path $repoRoot "DemoMods\$dm"
+    $dmDst = Join-Path $demoStageDir $dm
+    New-Item -ItemType Directory -Path $dmDst -Force | Out-Null
+    Copy-RelFile $dmSrc $dmDst "About\About.xml"
+    Copy-RelFile $dmSrc $dmDst "LoadFolders.xml"
+    Copy-RelDirFiltered $dmSrc $dmDst "1.7" -excludeFileNames @("SpoilCheck.dll", "RimBridgeServer.Sdk.dll") -excludeExtensions @(".pdb")
+}
+
+# --- Stage 3: Full Automated Hygiene, Binary, XML & Link Audits ---
+Write-Host "[4/6] Running strict hygiene, binary (ASCII/UTF-16), XML & link audits on main package..." -ForegroundColor Yellow
+$forbiddenMainPaths = @("DemoMods", "Examples", "Tests", "Tools", ".testdata", ".git", "_art_raw", "_scratch", "TEST_RESULTS.md")
+foreach ($fp in $forbiddenMainPaths) {
+    if (Test-Path (Join-Path $mainStageDir $fp)) {
+        throw "Hygiene failure: forbidden path found in main package: $fp"
+    }
+}
+Test-XmlValidity $mainStageDir
+Test-TextAndLinksHygiene $mainStageDir $true
+Test-BinaryHygiene $mainStageDir $true
+
+Write-Host "[5/6] Running strict hygiene, binary (ASCII/UTF-16) & XML audits on demo mods package..." -ForegroundColor Yellow
+if (Test-Path (Join-Path $demoStageDir "SpoilCheck")) {
+    throw "Hygiene failure: demo package must NOT embed a copy of the SpoilCheck framework!"
+}
+foreach ($dm in $demoModNames) {
+    foreach ($forbiddenDemoSub in @("Source", "Spoilers", "bin", "obj")) {
+        if (Test-Path (Join-Path $demoStageDir "$dm\$forbiddenDemoSub")) {
+            throw "Hygiene failure: forbidden folder '$forbiddenDemoSub' found in demo package '$dm'"
+        }
+    }
+}
+Test-XmlValidity $demoStageDir
+Test-TextAndLinksHygiene $demoStageDir $false
+Test-BinaryHygiene $demoStageDir $false
+
+# --- Stage 4: Create ZIP archives and compute SHA-256 checksums ---
+Write-Host "[6/6] Creating ZIP archives and computing SHA-256 hashes..." -ForegroundColor Yellow
+Compress-Archive -Path $mainStageDir -DestinationPath $mainZipPath -CompressionLevel Optimal -Force
+# DemoMods ZIP has the three mod folders directly at archive root (extract directly into RimWorld/Mods/)
+$demoTopFolders = $demoModNames | ForEach-Object { Join-Path $demoStageDir $_ }
+Compress-Archive -Path $demoTopFolders -DestinationPath $demoZipPath -CompressionLevel Optimal -Force
+
+$mainFiles = (Get-ChildItem -Path $mainStageDir -Recurse -File).Count
+$demoFiles = (Get-ChildItem -Path $demoStageDir -Recurse -File).Count
+$mainSize = (Get-Item $mainZipPath).Length
+$demoSize = (Get-Item $demoZipPath).Length
+$mainHash = (Get-FileHash -Path $mainZipPath -Algorithm SHA256).Hash
+$demoHash = (Get-FileHash -Path $demoZipPath -Algorithm SHA256).Hash
+
+Write-Host "SUCCESS: Main package     -> $mainZipPath ($mainFiles files, $mainSize bytes, SHA256=$mainHash)" -ForegroundColor Green
+Write-Host "SUCCESS: DemoMods package -> $demoZipPath ($demoFiles files, $demoSize bytes, SHA256=$demoHash)" -ForegroundColor Green
